@@ -45,6 +45,18 @@ await t('one explorer down: the other still answers, the gap is named', async ()
   assert.ok(body.includes('EthScan did not answer'));
 });
 
+await t('a body that fails after the headers costs only that explorer\'s section', async () => {
+  const broken = new ReadableStream({ pull(c) { c.error(new DOMException('timed out', 'TimeoutError')); } });
+  const up = upstreamOf((u) => (u.host === 'ethscan.io'
+    ? new Response(broken, { headers: { 'content-type': 'text/markdown; charset=utf-8' } })
+    : md(EXPLORER(u.host))));
+  const res = await search('?q=usdt', up.fn);
+  const body = await res.text();
+  assert.equal(res.status, 200);
+  assert.ok(body.includes('bnbscan.com/token'));
+  assert.ok(body.includes('EthScan did not answer'));
+});
+
 await t('an HTML error page is not passed through as results', async () => {
   const up = upstreamOf(() => new Response('# Search results for: x\n<html>', { headers: { 'content-type': 'text/html' } }));
   const res = await search('?q=usdt', up.fn);

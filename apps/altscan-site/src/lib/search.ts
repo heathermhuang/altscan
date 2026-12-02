@@ -63,14 +63,16 @@ export type Upstream = (url: string) => Promise<Response>;
  * one level deeper, so the chain is the section. Null when it did not answer with Markdown results.
  */
 async function explorerSection(p: Product, q: string, upstream: Upstream): Promise<string | null> {
-  let res: Response;
+  let text: string;
   try {
-    res = await upstream(`${p.url}${SEARCH_PATH}?q=${encodeURIComponent(q)}`);
+    const res = await upstream(`${p.url}${SEARCH_PATH}?q=${encodeURIComponent(q)}`);
+    if (res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith('text/markdown')) return null;
+    // Inside the try: a body that stalls past the deadline or drops after the headers must cost only this section.
+    text = await res.text();
   } catch {
     return null;
   }
-  if (res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith('text/markdown')) return null;
-  const lines = (await res.text()).slice(0, MAX_SECTION).split('\n');
+  const lines = text.slice(0, MAX_SECTION).split('\n');
   if (!lines[0]?.startsWith('# Search results for:')) return null;
   return lines.slice(1).map((l) => (l.startsWith('#') ? `#${l}` : l)).join('\n').trim();
 }
