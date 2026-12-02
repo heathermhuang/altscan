@@ -22,6 +22,8 @@
 
 ## Data
 
+- [Search both explorers](https://altscan.io/.well-known/search?q={query}): a block
+  number, transaction hash, address or token name, answered in Markdown by BNBScan and EthScan
 - [Live chain status JSON](https://altscan.io/api/chains.json): each explorer's
   latest indexed block and its recent blocks as [number, unix time, transactions,
   gas %], newest first (12s edge cache)

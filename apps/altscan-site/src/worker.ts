@@ -1,12 +1,13 @@
 // Worker entry (wrangler.jsonc `main`). Everything goes to Astro's handler except `/`, which
 // run_worker_first routes here before the asset layer so it can negotiate HTML vs Markdown, and
-// `/mcp` and the OAuth paths, which no asset matches.
+// `/mcp`, `/.well-known/search` and the OAuth paths, which no asset matches.
 import { handle } from '@astrojs/cloudflare/handler';
 import type { CodeGrant } from '@altscan/oauth';
 import { homeResponse } from './lib/home';
 import { clientHash, handleMcp, usagePoint, type UsagePoint } from './lib/mcp';
 import { isOAuthPath, mcpCaller, mcpWithinLimits, oauthConfig, oauthResponse } from './lib/oauth';
 import { ipBucket, serviceClientId } from './lib/ip-bucket';
+import { SEARCH_PATH, searchResponse } from './lib/search';
 
 export { OAuthCodes } from './oauth-codes';
 
@@ -34,6 +35,8 @@ type Env = {
   };
   /** Per-IP limit on the OAuth endpoints that mint something (wrangler.jsonc ratelimits). */
   OAUTH_RATE_LIMITER?: RateLimit;
+  /** Per-IP limit on /.well-known/search, which costs two explorer calls (wrangler.jsonc ratelimits). */
+  SEARCH_RATE_LIMITER?: RateLimit;
 };
 
 function oauthFor(request: Request, env: Env) {
@@ -87,6 +90,23 @@ async function mcp(request: Request, env: Env): Promise<Response> {
   });
 }
 
+const SEARCH_UPSTREAM_DEADLINE_MS = 8_000;
+
+async function search(request: Request, env: Env): Promise<Response> {
+  const bucket = ipBucket(request.headers.get('cf-connecting-ip') ?? 'unknown');
+  if (env.SEARCH_RATE_LIMITER && !(await env.SEARCH_RATE_LIMITER.limit({ key: bucket })).success) {
+    return new Response('# Rate limit exceeded\n\nRetry in a minute.\n', {
+      status: 429,
+      headers: { 'content-type': 'text/markdown; charset=utf-8', 'retry-after': '60', 'cache-control': 'no-store' },
+    });
+  }
+  // Every Worker on Cloudflare calls out from one shared address, so without the token the explorers would
+  // count every altscan.io search, and anyone else's Worker, in one per-IP bucket.
+  const headers: Record<string, string> = { accept: 'text/markdown', 'user-agent': 'altscan-search/0.1 (+https://altscan.io)' };
+  if (env.ALTSCAN_SERVICE_TOKEN) headers['x-altscan-service-token'] = env.ALTSCAN_SERVICE_TOKEN;
+  return searchResponse(request, (url) => fetch(url, { headers, signal: AbortSignal.timeout(SEARCH_UPSTREAM_DEADLINE_MS) }));
+}
+
 export default {
   fetch(request: Request, env: Parameters<Handle>[1], ctx: Parameters<Handle>[2]) {
     const { pathname } = new URL(request.url);
@@ -94,6 +114,7 @@ export default {
       return homeResponse(request, (env as unknown as Env).ASSETS);
     }
     if (pathname === '/mcp') return mcp(request, env as unknown as Env);
+    if (pathname === SEARCH_PATH) return search(request, env as unknown as Env);
     if (isOAuthPath(pathname)) return oauth(request, env as unknown as Env, () => handle(request, env, ctx));
     return handle(request, env, ctx);
   },

@@ -6,6 +6,7 @@ import '@fontsource/jetbrains-mono/latin-600.css';
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import '../styles/global.css';
 import { GITHUB } from '../data/site';
+import { SEARCH_ADVERT } from '../lib/search';
 
 interface Props { title?: string; description?: string; }
 const {
@@ -67,6 +68,11 @@ const jsonLd = {
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content="https://altscan.io/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    {/* Search for Agents (src/lib/search.ts) */}
+    <meta name="agent:instructions" content={SEARCH_ADVERT.instructions} />
+    <meta name="agent:endpoint" content={SEARCH_ADVERT.endpoint} />
+    <meta name="agent:method" content={SEARCH_ADVERT.method} />
+    <meta name="agent:documentation" content={SEARCH_ADVERT.documentation} />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
     {/* Cloudflare Web Analytics — privacy-first, no cookies/consent banner.
         Public beacon token (safe to commit). is:inline keeps Astro from

@@ -6,12 +6,15 @@ import { rankTokenMatches, SEARCH_CANDIDATE_LIMIT, SEARCH_EXACT_LIMIT } from '@/
 import { lookalikeOf } from '@/lib/lookalike'
 import { anyLinkLike } from '@/lib/link-in-name'
 import { tokenTypeLabel } from '@/lib/token-type-label'
-import { checkRateLimit, clientIpBucket } from '@/lib/api-rate-limit'
+import { checkRateLimit, clientIpBucket, isAltscanService } from '@/lib/api-rate-limit'
 import { matchSitePages, renderAgentSearch, type AgentSearchResult } from '@/lib/agent-search'
 import { swallow } from '@/lib/observability'
 
 // An API-style route may be dynamic; a page may not (AGENTS.md: ISR only).
 export const dynamic = 'force-dynamic'
+
+/** altscan.io's whole search traffic, per explorer; its Worker allows each of its callers 30 a minute. */
+const ALTSCAN_SEARCH_PER_MINUTE = 600
 
 function markdown(body: string, status: number, extra: Record<string, string> = {}): Response {
   return new Response(body, {
@@ -43,8 +46,12 @@ export async function GET(request: Request) {
     return markdown(renderAgentSearch(none), 200, { 'Cache-Control': 'public, max-age=300' })
   }
 
-  // Its own bucket, like the typeahead's: agents searching must not use up the /api/v1 budget.
-  if (!(await checkRateLimit(`agent-search:${clientIpBucket(request.headers)}`))) {
+  // Its own bucket, like the typeahead's: agents searching must not use up the /api/v1 budget. altscan.io's
+  // search (apps/altscan-site/src/lib/search.ts) calls from Cloudflare's shared Worker address, limits its own
+  // callers per IP, and proves itself with the service token, so it gets one capped bucket of its own.
+  const service = isAltscanService(request.headers)
+  const bucket = service ? 'service:altscan-search' : `agent-search:${clientIpBucket(request.headers)}`
+  if (!(await checkRateLimit(bucket, service ? ALTSCAN_SEARCH_PER_MINUTE : undefined))) {
     return markdown('# Rate limit exceeded\n\nRetry in a minute.\n', 429, { 'Retry-After': '60', 'Cache-Control': 'no-store' })
   }
 
