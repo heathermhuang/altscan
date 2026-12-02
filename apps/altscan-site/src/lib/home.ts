@@ -2,6 +2,8 @@
 // two things the asset layer cannot do: answer `Accept: text/markdown` with a Markdown representation
 // of the page, and send RFC 8288 Link headers that point agents at the machine-readable resources.
 
+import { searchFrontMatter } from './search';
+
 type Assets = { fetch(request: Request): Promise<Response> };
 
 /** Absolute paths, so the header reads the same from any URL the worker answers. */
@@ -41,8 +43,13 @@ export function prefersMarkdown(accept: string | null): boolean {
 export async function homeResponse(request: Request, assets: Assets): Promise<Response> {
   const markdown = prefersMarkdown(request.headers.get('accept'));
   const asset = await assets.fetch(markdown ? new Request(new URL(HOME_MARKDOWN, request.url), request) : request);
-  const res = new Response(asset.body, asset);
-  if (markdown && asset.ok) res.headers.set('content-type', 'text/markdown; charset=utf-8');
+  // The Markdown opens with the Search for Agents advert (lib/search.ts); llms.txt itself stays plain llmstxt.org.
+  const res = markdown && asset.ok ? new Response(searchFrontMatter() + (await asset.text()), asset) : new Response(asset.body, asset);
+  if (markdown && asset.ok) {
+    res.headers.set('content-type', 'text/markdown; charset=utf-8');
+    res.headers.delete('content-length');
+    res.headers.delete('etag');
+  }
   // One URL, two representations: shared caches must key on Accept.
   res.headers.append('vary', 'Accept');
   res.headers.set('link', HOME_LINK);

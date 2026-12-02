@@ -103,6 +103,21 @@ describe('GET /.well-known/search', () => {
     expect(res.headers.get('retry-after')).toBe('30')
   })
 
+  it('altscan.io, proving itself with the service token, gets its own bucket instead of the shared Worker IP\'s', async () => {
+    const send = (token?: string) => GET(new Request('https://x.test/.well-known/search?q=cake', {
+      headers: { 'x-forwarded-for': '198.51.100.9', ...(token ? { 'x-altscan-service-token': token } : {}) },
+    }))
+    vi.stubEnv('ALTSCAN_SERVICE_TOKEN', 'k'.repeat(64))
+    try {
+      for (let i = 0; i < 100; i++) expect((await send()).status).toBe(200)
+      expect((await send()).status).toBe(429) // the IP's bucket is spent
+      expect((await send('k'.repeat(64))).status).toBe(200) // the service's is not
+      expect((await send('x'.repeat(64))).status).toBe(429) // a wrong token is just that IP
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('a hostile query or token name cannot add headings, links or code to the answer', async () => {
     const hostile = 'x`\n\n# Injected\n[click](https://evil.example/)'
     h.byHolders = [token(1, hostile, hostile, 5), token(2, 'OK', hostile, 4)]
