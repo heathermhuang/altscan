@@ -6,6 +6,7 @@ import { chainConfig } from '@/lib/chain'
 import { CHAINS } from '@altscan/chain-config'
 import { formatNativeToken, formatGwei, formatNumber, safeBigInt } from '@/lib/format'
 import { isHexHash } from '@/lib/hex'
+import { agentSearchFrontMatter } from '@/lib/agent-search'
 
 // Markdown-for-Agents (content negotiation).
 // Middleware routes incoming requests with `Accept: text/markdown` here;
@@ -42,6 +43,7 @@ function homepageMarkdown(): string {
     `- Agent skills index: \`https://${c.domain}/.well-known/agent-skills/index.json\`.`,
     `- Content negotiation: request this or any markdown-enabled page with \`Accept: text/markdown\`.`,
     `- Per-entity markdown: \`/tx/{hash}\` and \`/blocks/{number}\` also support \`Accept: text/markdown\`.`,
+    `- Search for agents: \`https://${c.domain}/.well-known/search?q={query}\` finds a block, transaction, address or token and answers in Markdown.`,
     '',
     '## Crawl policy',
     '',
@@ -334,7 +336,8 @@ export async function GET(
   const negotiated = slug?.[0] === NEGOTIATED_SEGMENT
   const path = slugToPath(negotiated ? slug!.slice(1) : slug)
   const { body, status, cacheControl } = await dispatch(path)
-  return new NextResponse(body, {
+  // Every Markdown answer opens with the Search for Agents advert (lib/agent-search.ts).
+  return new NextResponse(agentSearchFrontMatter() + body, {
     status,
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',

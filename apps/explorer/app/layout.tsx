@@ -8,6 +8,7 @@ import { Footer } from '@/components/layout/Footer'
 import { WebMcpProvider } from '@/components/agent/WebMcpProvider'
 import { chainConfig } from '@/lib/chain'
 import { gaMeasurementId } from '@/lib/analytics'
+import { agentSearchMeta } from '@/lib/agent-search'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' })
 // JetBrains Mono, subset to Basic Latin plus the UI's arrows (fonts/OFL.txt): one 8 KB variable
@@ -49,6 +50,8 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/',
   },
+  // Search for Agents: <meta name="agent:…"> on every page (lib/agent-search.ts).
+  other: agentSearchMeta(),
 }
 
 // Follows the OS scheme (no toggle): the browser chrome and form controls switch with it, and the
