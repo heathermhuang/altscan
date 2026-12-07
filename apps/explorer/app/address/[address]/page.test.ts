@@ -40,9 +40,10 @@ vi.mock('@/lib/retention', () => ({ getRetentionFloor: async () => null, isLocal
 vi.mock('./HoldingsTab', () => ({ HoldingsTab: () => null, getTrackedBalances: async () => null }))
 vi.mock('@/components/ads/AdReserve', () => ({ AdReserve: () => null }))
 
-const render = async (tab: string) => {
+const render = async (tab: string, txs: Row[] = []) => {
   vi.resetModules()
   const { schema } = await import('@/lib/db')   // the stub's own schema: table identity is the key
+  h.tables.set(schema.transactions, txs)
   h.tables.set(schema.tokens, [
     { address: CAKE, name: 'PancakeSwap Token', symbol: 'CAKE', decimals: 18 },
     { address: URLTOK, name: 'Visit claim-bnb.xyz', symbol: 'claim-bnb.xyz', decimals: 18 },
@@ -75,6 +76,26 @@ describe('address page, Transfers tab', () => {
     const r = rows(html)
     expect(r[1].slice(4)).toEqual(['claim-bnb.xyzlink in name', `1.5 ${SHORT_URLTOK}`])
     expect(html.match(/>link in name<\/span>/g)).toHaveLength(1)
+  })
+})
+
+describe('address page, Transactions tab', () => {
+  it('draws page 1 through the live list: each row\'s direction and other side, a contract creation by name', async () => {
+    const html = await render('txns', [
+      { hash: '0x' + 'c'.repeat(64), timestamp: new Date(), value: '1500000000000000000', fromAddress: OTHER, toAddress: ME, blockNumber: 101, txIndex: 0 },
+      { hash: '0x' + 'd'.repeat(64), timestamp: new Date(), value: '0', fromAddress: ME, toAddress: null, blockNumber: 100, txIndex: 4 },
+    ])
+    const cells = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(c => c[1].replace(/<[^>]+>/g, '')))
+      .filter(r => r.length === 4)
+    expect(cells.map(r => [r[0], r[2], r[3]])).toEqual([
+      ['0xcccccc…ccccc', `IN ${shortenAddress(OTHER)}`, '1.5 BNB'],
+      ['0xdddddd…ddddd', 'OUT Contract Creation', '0 BNB'],
+    ])
+    expect(html).toContain(`href="/address/${OTHER}"`)
+  })
+
+  it('prints the balance it read in the fact, with the currency', async () => {
+    expect((await render('txns')).replace(/<!-- -->/g, '')).toMatch(/BNB Balance<\/dt><dd[^>]*>0 BNB<\/dd>/)
   })
 })
 
