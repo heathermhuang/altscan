@@ -684,6 +684,23 @@
   .tp-leg {
     @apply max-w-7xl mx-auto px-4 py-3 min-h-[60px] sm:min-h-[44px] font-mono text-xs leading-[18px] text-mut;
   }
+  /* The live tape's legend band: readout on the left, the count and pause control on the right (as
+     on altscan.io); stacked on phones and tablets, where the readout needs the width. */
+  .tp-leg-x {
+    @apply flex flex-col gap-1.5 lg:flex-row lg:justify-between lg:gap-5;
+  }
+  /* The count may wrap on the narrowest phones (a four-digit count and the control overflow 288px). */
+  .tp-aside {
+    @apply flex justify-between items-baseline gap-4 lg:whitespace-nowrap;
+  }
+  .tp-pause {
+    @apply shrink-0 whitespace-nowrap text-acc underline underline-offset-[3px] cursor-pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tp-pause {
+      display: none;
+    }
+  }
   .tp-track {
     height: 64px;
   }

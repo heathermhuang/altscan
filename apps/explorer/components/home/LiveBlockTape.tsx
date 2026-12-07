@@ -10,12 +10,19 @@ import { decodeTape, type TapeTuple } from '@/lib/tape'
 /** Tiles still shrinking away at once, at most; an animation that never ends (a hidden tab) cannot pile them up. */
 const MAX_LEAVING = 4
 
+// Fixed locale: the same string on server and client, so hydration cannot mismatch.
+const fmt = (n: number) => n.toLocaleString('en-US')
+const onAside = (t: EventTarget) => t instanceof Element && t.closest('.tp-aside') !== null
+
 /**
  * The homepage tape, live. The server's tape (`tape`, from the cached page) is the first frame, so
  * the HTML is the same as before; then the page polls /api/tape and each new block slides in at the
  * right end as the oldest leaves on the left (lib/live-tape.ts paces them). Polling stops while the
  * tab is hidden, and blocks wait while the pointer or focus is on the tape, so no tile moves under
  * it. With reduced motion the tiles still update, without sliding.
+ *
+ * As on altscan.io's tapes, a pause control holds the tape until pressed again (hidden with reduced
+ * motion, where nothing slides), and the band counts the blocks indexed since the page was opened.
  */
 export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: string }) {
   const live = useRef<LiveTape | null>(null)
@@ -23,8 +30,12 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
   const [shown, setShown] = useState(live.current.shown)
   const [entering, setEntering] = useState<number | null>(null)
   const [leaving, setLeaving] = useState<TapeTuple[]>([])
-  // Pointer and focus hold the tape separately: the pointer leaving must not release a focused tape.
-  const holds = useRef({ pointer: false, focus: false })
+  // Pointer, focus and the pause control hold the tape separately: the pointer leaving must not release a focused or paused tape.
+  const holds = useRef({ pointer: false, focus: false, pause: false })
+  const [paused, setPaused] = useState(false)
+  /** The newest block the first poll found: "since you arrived" counts from it, not from the cached page's tape. */
+  const arrived = useRef<number | null>(null)
+  const [since, setSince] = useState(0)
   const resume = useRef<() => void>(() => {})
 
   useEffect(() => {
@@ -37,7 +48,7 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
     let cadence = LIVE_POLL_MS
     /** The newest payload that arrived while the tape was held; applied when the hold ends. */
     let pending: TapeTuple[] | null = null
-    const held = () => holds.current.pointer || holds.current.focus
+    const held = () => holds.current.pointer || holds.current.focus || holds.current.pause
 
     const step = () => {
       stepTimer = undefined
@@ -77,8 +88,9 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
           const body: { tape?: string; tx24h?: number | null; quote?: TimedQuote | null; txs?: TxRowView[] | null } = await res.json()
           if (!stopped && body.tape) {
             const tuples = decodeTape(body.tape)
-            take(tuples)
             const newest = tuples.length ? Math.max(...tuples.map(b => b[0])) : null
+            arrived.current ??= newest
+            take(tuples)
             if (typeof body.tx24h === 'number' && newest !== null) publishLiveTx24h(newest, body.tx24h)
             if (Array.isArray(body.txs) && body.txs.length && newest !== null) publishLiveTxs(newest, body.txs)
             if (body.quote && body.quote.price > 0) publishLiveQuote(body.quote)
@@ -115,9 +127,10 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
   useEffect(() => {
     const b = shown.at(-1)
     if (b) publishLiveLatest(b)
+    if (b && arrived.current !== null) setSince(Math.max(0, b[0] - arrived.current))
   }, [shown])
 
-  const hold = useCallback((by: 'pointer' | 'focus', on: boolean) => {
+  const hold = useCallback((by: 'pointer' | 'focus' | 'pause', on: boolean) => {
     holds.current[by] = on
     if (!on) resume.current()
   }, [])
@@ -125,12 +138,33 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
 
   return (
     <div
-      onMouseEnter={() => hold('pointer', true)}
+      // The pause control and count do not hold the tape: "play tape" must start it under the pointer.
+      onMouseOver={e => hold('pointer', !onAside(e.target))}
       onMouseLeave={() => hold('pointer', false)}
-      onFocus={() => hold('focus', true)}
+      onFocus={e => hold('focus', !onAside(e.target))}
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hold('focus', false) }}
     >
-      <BlockTapeView tuples={shown} chainName={chainName} motion={{ entering, leaving, onLeft }} />
+      <BlockTapeView
+        tuples={shown}
+        chainName={chainName}
+        motion={{ entering, leaving, onLeft }}
+        aside={
+          <span className="tp-aside">
+            {/* Rendered from the first paint and hidden until there is a count, so the band never shifts. */}
+            <span className={since > 0 ? undefined : 'invisible'}>
+              <b className="text-ink font-medium">{fmt(since)}</b> blocks indexed since you arrived
+            </span>
+            <button
+              type="button"
+              className="tp-pause"
+              aria-pressed={paused}
+              onClick={() => { const on = !paused; setPaused(on); hold('pause', on) }}
+            >
+              {paused ? 'play tape' : 'pause tape'}
+            </button>
+          </span>
+        }
+      />
     </div>
   )
 }

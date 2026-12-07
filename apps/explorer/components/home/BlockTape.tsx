@@ -1,5 +1,5 @@
 'use client'
-import { useState, type CSSProperties, type SyntheticEvent } from 'react'
+import { useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react'
 import { onArrowKeys } from '@/components/tape/roving'
 import { TAPE_TRACK_LG, TAPE_TRACK_SM, chipFraction, decodeTape, ratePerMin, tapeBlocks, tapeWeight, type TapeBlock, type TapeTuple } from '@/lib/tape'
 
@@ -44,7 +44,8 @@ export function BlockTape({ tape, ...rest }: { tape: string; chainName: string; 
  */
 export interface TapeMotion { entering: number | null; leaving: TapeTuple[]; onLeft: (n: number) => void }
 
-export function BlockTapeView({ tuples, chainName, current, heading, motion }: { tuples: TapeTuple[]; chainName: string; current?: number; heading?: string; motion?: TapeMotion }) {
+/** `aside` sits at the right of the legend band (the live tape's pause control and count, as on altscan.io). */
+export function BlockTapeView({ tuples, chainName, current, heading, motion, aside }: { tuples: TapeTuple[]; chainName: string; current?: number; heading?: string; motion?: TapeMotion; aside?: ReactNode }) {
   const blocks = tapeBlocks(tuples) // oldest first, which is also left to right
   const drawn = motion?.leaving.length ? [...tapeBlocks(motion.leaving), ...blocks] : blocks
   const leavingN = new Set(motion?.leaving.map(b => b[0]))
@@ -138,10 +139,11 @@ export function BlockTapeView({ tuples, chainName, current, heading, motion }: {
         </div>
       )}
 
-      <div className="tp-leg">
+      <div className={aside ? 'tp-leg tp-leg-x' : 'tp-leg'}>
         <p data-readout aria-live="polite" className={active ? 'text-ink' : undefined}>
           {active ? readout(active) : currentN !== null ? LEGEND_CUR : LEGEND}
         </p>
+        {aside}
       </div>
     </div>
   )
