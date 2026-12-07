@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { getLiveLatest, getLiveTx24h, subscribeLiveLatest } from '@/lib/live-latest'
+import { getLiveLastTxAt, getLiveTx24h, subscribeLiveLatest } from '@/lib/live-latest'
 import { timeAgo } from '@/lib/time-ago'
 
 /**
@@ -11,7 +11,7 @@ import { timeAgo } from '@/lib/time-ago'
  */
 export function LiveTx24h({ count, last, lastText }: { count: number | null; last: number | null; lastText: string | null }) {
   const liveCount = useSyncExternalStore(subscribeLiveLatest, getLiveTx24h, () => null)
-  const liveBlock = useSyncExternalStore(subscribeLiveLatest, getLiveLatest, () => null)
+  const liveTxAt = useSyncExternalStore(subscribeLiveLatest, getLiveLastTxAt, () => null)
   const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
     setNow(Date.now())
@@ -20,7 +20,7 @@ export function LiveTx24h({ count, last, lastText }: { count: number | null; las
   }, [])
 
   const n = liveCount ?? count
-  const lastAt = liveBlock && liveBlock[2] > 0 && (last === null || liveBlock[1] >= last) ? liveBlock[1] : last
+  const lastAt = liveTxAt !== null && (last === null || liveTxAt >= last) ? liveTxAt : last
   const sub = lastAt === null ? null : now === null ? lastText : `last ${timeAgo(new Date(lastAt * 1000), now)}`
   return (
     <div>

@@ -6,6 +6,8 @@ import type { TapeTuple } from './tape'
 // browser, read with useSyncExternalStore. The block only ever moves forward.
 
 let latest: TapeTuple | null = null
+/** Timestamp (unix seconds) of the newest published block that had transactions. */
+let lastTxAt: number | null = null
 let tx24h: { n: number; count: number } | null = null
 const listeners = new Set<() => void>()
 const notify = () => { for (const fn of listeners) fn() }
@@ -17,7 +19,13 @@ export function getLiveLatest(): TapeTuple | null {
 export function publishLiveLatest(b: TapeTuple): void {
   if (latest && b[0] <= latest[0]) return
   latest = b
+  if (b[2] > 0) lastTxAt = b[1]
   notify()
+}
+
+/** When the newest live block with transactions was mined: an empty block after it does not clear it. */
+export function getLiveLastTxAt(): number | null {
+  return lastTxAt
 }
 
 export function getLiveTx24h(): number | null {

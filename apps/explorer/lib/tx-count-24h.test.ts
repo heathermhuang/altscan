@@ -9,7 +9,7 @@ function chain() {
   const calls = { full: 0, added: 0, aged: 0 }
   const sum = (f: (b: { n: number; t: number }) => boolean) => blocks.filter(f).reduce((s, b) => s + b.tx, 0)
   const q: Tx24hQueries = {
-    async full(cutoff) { calls.full++; return sum(b => b.t > cutoff) },
+    async full(cutoff, to) { calls.full++; return sum(b => b.t > cutoff && b.n <= to) },
     async added(after, to) { calls.added++; return sum(b => b.n > after && b.n <= to) },
     async aged(from, to) { calls.aged++; return sum(b => b.t > from && b.t <= to) },
   }
@@ -30,6 +30,14 @@ describe('createTx24hCounter', () => {
     now = 10_000
     expect(await counter.at(109, 109_000)).toBe(c.exact(109_000))
     expect(c.calls).toEqual({ full: 1, added: 1, aged: 1 })
+  })
+
+  it('does not count a block committed after the tape was read twice', async () => {
+    const c = chain()
+    c.blocks.push({ n: 1, t: 100, tx: 5 }, { n: 2, t: 101, tx: 7 }) // block 2 landed after the tape showed block 1
+    const counter = createTx24hCounter(c.q, { clock: () => 0 })
+    expect(await counter.at(1, 100)).toBe(5)
+    expect(await counter.at(2, 101)).toBe(12)
   })
 
   it('answers from memory when the newest block has not moved', async () => {

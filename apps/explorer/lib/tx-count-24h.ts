@@ -11,8 +11,11 @@
 const DAY_S = 86_400
 
 export interface Tx24hQueries {
-  /** SUM(tx_count) of blocks with timestamp > `cutoff` (unix seconds). */
-  full(cutoff: number): Promise<number>
+  /**
+   * SUM(tx_count) of blocks with timestamp > `cutoff` (unix seconds) and number <= `to`: bounded by the
+   * block, or a block committed since the tape was read would be counted here and again by `added`.
+   */
+  full(cutoff: number, to: number): Promise<number>
   /** SUM(tx_count) of blocks with `after` < number <= `to`. */
   added(after: number, to: number): Promise<number>
   /** SUM(tx_count) of blocks with `from` < timestamp <= `to` (unix seconds). */
@@ -29,7 +32,7 @@ export function createTx24hCounter(q: Tx24hQueries, opts: { fullEveryMs?: number
   async function compute(n: number, t: number): Promise<number> {
     const now = clock()
     if (!s || n < s.n || now - s.fullAt >= fullEveryMs) {
-      s = { n, t, count: await q.full(t - DAY_S), fullAt: now }
+      s = { n, t, count: await q.full(t - DAY_S, n), fullAt: now }
     } else if (n > s.n) {
       const [added, aged] = await Promise.all([q.added(s.n, n), q.aged(s.t - DAY_S, t - DAY_S)])
       s = { ...s, n, t, count: s.count + added - aged }
