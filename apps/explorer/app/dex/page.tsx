@@ -7,6 +7,7 @@ import { dexEmptyState } from '@/lib/dex-empty'
 import { parsePageParam } from '@/lib/list-pages'
 import { MAX_LIST_ROWS } from '@/lib/list-depth'
 import { timeAgo, formatEstimate, tokenTextOr, tokenUnit, UNKNOWN_TOKEN } from '@/lib/format'
+import { LiveAge } from '@/components/tx/LiveAge'
 import { legAmount } from '@/lib/token-units'
 import { Pagination } from '@/components/ui/Pagination'
 import Link from 'next/link'
@@ -230,7 +231,7 @@ export default async function DexPage({
                   <td className="hidden sm:table-cell">
                     <AddressLink address={t.maker} />
                   </td>
-                  <td className="text-mut hidden sm:table-cell">{timeAgo(t.timestamp)}</td>
+                  <td className="text-mut hidden sm:table-cell"><LiveAge at={new Date(t.timestamp).getTime()} initial={timeAgo(t.timestamp)} /></td>
                 </tr>
               )
             })}

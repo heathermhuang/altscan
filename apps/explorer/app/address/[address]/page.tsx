@@ -4,6 +4,7 @@ import { eq, sql, inArray } from 'drizzle-orm'
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
 import { formatCompactUsd, formatNativeToken, formatNumber, formatUtc, timeAgo, groupDigits } from '@/lib/format'
+import { LiveAge } from '@/components/tx/LiveAge'
 import { Badge } from '@/components/ui/Badge'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { Icon } from '@/components/ui/Icon'
@@ -326,7 +327,7 @@ export default async function AddressPage({
         />
         <Fact
           label="First indexed"
-          value={displayFirstSeen ? timeAgo(displayFirstSeen) : 'Unknown'}
+          value={displayFirstSeen ? <LiveAge at={new Date(displayFirstSeen).getTime()} initial={timeAgo(displayFirstSeen)} /> : 'Unknown'}
           sub={displayFirstSeen ? formatUtc(displayFirstSeen) : undefined}
         />
         <Fact
@@ -794,7 +795,7 @@ function TabLink({
  * and, below lg where four cells are too narrow for it, takes a row of the two-column
  * ledger to itself (Type shares that rule, so the grid has no empty cell).
  */
-function Fact({ label, value, sub, wide }: { label: string; value: string; sub?: string; wide?: boolean }) {
+function Fact({ label, value, sub, wide }: { label: string; value: React.ReactNode; sub?: string; wide?: boolean }) {
   return (
     <div className={wide ? 'col-span-2 lg:col-span-1' : undefined}>
       <dt className="k">{label}</dt>
