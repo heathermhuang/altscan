@@ -1,6 +1,6 @@
 import { unwrapDbError } from '@altscan/db'
 import { db, schema } from '@/lib/db'
-import { eq, sql, inArray } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { cache } from 'react'
 import { notFound } from 'next/navigation'
 import { formatNativeToken, formatGwei, formatNumber, formatUtc, formatShare, ordinal, timeAgo, safeBigInt, formatTokenAmount, tokenTextOr, UNKNOWN_TOKEN } from '@/lib/format'
@@ -17,7 +17,8 @@ import { getAddressLabel } from '@/lib/known-addresses'
 import { toChecksumAddress, shortenAddress } from '@/lib/address-display'
 import { AddressLink } from '@/components/ui/AddressLink'
 import { fetchTxFromRpc, fetchBlockFromRpc, type RpcTx } from '@/lib/rpc-fallback'
-import { getWebProvider } from '@/lib/rpc'
+import { fetchChainTip } from '@/lib/chain-tip'
+import { LiveConfirmations } from '@/components/tx/LiveConfirmations'
 import { computeGasBreakdown } from '@/lib/gas-breakdown'
 import { resolveTxViewKind, txOutcome, mayShowCalldataTransfer, atCurrentPrice, needsInputRefetch, resolveStoredInput, CALLDATA_TRANSFER_LABEL, TRUNCATED_INPUT_NOTE, TX_OUTCOME_LABEL } from '@/lib/tx-view'
 import { getTxBody, fetchTxInputFromRpc, type CachedLog } from '@/lib/body-cache'
@@ -55,30 +56,6 @@ const TRANSFER_PREVIEW = 3
 // 5,003 logs rendered a 16 MB page that took 8 s, was too big for Next's ISR cache, and so re-rendered
 // on every request (ethscan-web failed its health check on 2026-10-30 rendering a dozen at once).
 const TX_LOGS_SHOWN = 50
-
-/**
- * Confirmation depth is a property of the CHAIN, not of our index. Reading
- * MAX(blocks.number) published our own indexer lag as if it were chain state —
- * this page under-reported confirmations by however far behind we happened to
- * be. Ask the node; fall back to the local high-water mark only if RPC is
- * unreachable, so the figure degrades rather than disappearing.
- */
-async function fetchChainTip(): Promise<number | null> {
-  try {
-    const provider = await getWebProvider()
-    const tip = await provider.getBlockNumber()
-    if (tip > 0) return tip
-  } catch (e) {
-    swallow('tx/chain-tip', e)
-  }
-  try {
-    const [row] = await db.select({ max: sql<number>`MAX(number)` }).from(schema.blocks)
-    return row?.max ?? null
-  } catch (e) {
-    swallow('tx/chain-tip-fallback', e)
-    return null
-  }
-}
 
 // One DB→RPC lookup per request, shared by generateMetadata and the page render
 // (cache() dedupes).
@@ -326,9 +303,6 @@ export default async function TxDetailPage({
   const valueUsd = nativePrice ? atCurrentPrice(formatUsd(bnbValue, nativePrice)) : null
   const feeUsd = nativePrice ? atCurrentPrice(formatUsd(feeVal, nativePrice)) : null
 
-  // Confirmations
-  const confirmations = chainTip && placed ? chainTip - tx.blockNumber : null
-
   // Nonce + txType — prefer DB, fallback to RPC
   const nonce = tx.nonce ?? (fromRpc ? (rpcTx as RpcTx).nonce : null)
   const txType = tx.txType ?? (fromRpc ? (rpcTx as RpcTx).txType : null)
@@ -514,7 +488,7 @@ export default async function TxDetailPage({
         </Fact>
         <Fact
           label="Block"
-          sub={confirmations != null && confirmations > 0 ? `${formatNumber(confirmations)} Confirmations` : undefined}
+          after={placed ? <LiveConfirmations blockNumber={tx.blockNumber} tip={chainTip} /> : undefined}
         >
           {placed ? (
             <Link href={`/blocks/${tx.blockNumber}`} className="text-acc-ink hover:underline">
@@ -893,10 +867,13 @@ function TransferRow({ t }: { t: TransferInfo }) {
 function Fact({
   label,
   sub,
+  after,
   children,
 }: {
   label: string
   sub?: string
+  /** In place of `sub`, an element that renders its own line (or nothing), such as a live one. */
+  after?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -904,6 +881,7 @@ function Fact({
       <dt className="k">{label}</dt>
       <dd className="mt-1 break-words font-mono text-[15px] text-ink">{children}</dd>
       {sub && <dd className="mt-0.5 break-words text-xs text-mut">{sub}</dd>}
+      {after}
     </div>
   )
 }

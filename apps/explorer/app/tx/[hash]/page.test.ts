@@ -67,6 +67,7 @@ import { selectTxInternals } from '@/lib/tx-internal'
 import { fetchTxInputFromRpc, getTxBody } from '@/lib/body-cache'
 import { CALLDATA_TRANSFER_LABEL, TRUNCATED_INPUT_NOTE } from '@/lib/tx-view'
 import TxDetailPage from './page'
+import { LiveConfirmations } from '@/components/tx/LiveConfirmations'
 
 const HASH = '0x' + 'ab'.repeat(32)
 const render = () => TxDetailPage({ params: Promise.resolve({ hash: HASH }) })
@@ -468,5 +469,28 @@ describe('/tx/[hash] headline', () => {
     })
     state.fetchedMeta = new Map([[TOKEN, { symbol: 'ACME', decimals: null }]])
     expect(headline(await render())).toBe(`Transferred ? ACME to ${'0x' + '3'.repeat(10)}…`)
+  })
+})
+
+describe('/tx/[hash] confirmations', () => {
+  // The Block fact's confirmation line is its `after` prop, which `find` (children only) does not walk.
+  function blockFact(node: ReactNode): { props: Record<string, unknown> } | null {
+    if (!node || typeof node !== 'object') return null
+    if (Array.isArray(node)) { for (const n of node) { const f = blockFact(n); if (f) return f } return null }
+    const el = node as { props?: { label?: unknown; children?: ReactNode } }
+    if (el.props?.label === 'Block') return el as { props: Record<string, unknown> }
+    return blockFact(el.props?.children)
+  }
+
+  it('an indexed tx counts live from the chain tip the page read', async () => {
+    state.dbTx = indexedTx()
+    const after = blockFact(await render())?.props.after as { type: unknown; props: Record<string, unknown> }
+    expect(after.type).toBe(LiveConfirmations)
+    expect(after.props).toEqual({ blockNumber: 777, tip: 1_000_000 })
+  })
+
+  it('a pending tx in no block has no confirmation line', async () => {
+    state.fetchTxFromRpc.mockResolvedValue(rpcTx({ blockNumber: 0, pending: true }))
+    expect(blockFact(await render())?.props.after).toBeUndefined()
   })
 })
