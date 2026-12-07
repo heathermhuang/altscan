@@ -3,7 +3,7 @@ import { chainConfig } from '@/lib/chain'
 
 // The homepage's price path: its Price and Market Cap cards read the quote lib/native-price returns, and it
 // has no price chain of its own. The page is an async server component, so it is awaited for its element
-// tree (nothing is rendered) and the StatCards are read off that.
+// tree (nothing is rendered) and the StatCards (and the live Market Cap card's props) are read off that.
 const { fetchNativeQuote } = vi.hoisted(() => ({ fetchNativeQuote: vi.fn() }))
 vi.mock('@/lib/native-price', () => ({ fetchNativeQuote }))
 vi.mock('@/lib/db', async () => {
@@ -22,7 +22,7 @@ function cards(node: unknown, out: Record<string, Record<string, unknown>> = {})
   if (Array.isArray(node)) node.forEach((n) => cards(n, out))
   else if (node && typeof node === 'object') {
     const el = node as El
-    if (el.type?.name === 'StatCard' && typeof el.props?.label === 'string') out[el.props.label] = el.props
+    if ((el.type?.name === 'StatCard' || el.type?.name === 'LiveMarketCap') && typeof el.props?.label === 'string') out[el.props.label] = el.props
     cards(el.props?.children, out)
   }
   return out
@@ -55,20 +55,23 @@ describe('HomePage price path', () => {
 
   it('derives the market cap from that price and carries its 24h change', async () => {
     fetchNativeQuote.mockResolvedValue({ price: 600, change24h: 4 })
-    expect((await home())[CAP]).toMatchObject({ value: expect.stringMatching(/^\$[\d.]+[KMBT]$/), subtext: '+4.00%', subtextPositive: true })
+    const cap = (await home())[CAP] as { value: number; change24h: number; supply: number }
+    expect(cap.supply).toBeGreaterThan(0)
+    // The live card multiplies its own price by this supply, so the page must hand down the one it used.
+    expect(cap).toEqual({ label: CAP, value: 600 * cap.supply, change24h: 4, supply: cap.supply })
   })
 
   it('shows the price with no change line when the source gave no change, rather than "+0.00%"', async () => {
     fetchNativeQuote.mockResolvedValue({ price: 612.5, change24h: null })
     const c = await home()
     expect(c[PRICE]).toMatchObject({ value: '$612.50', subtext: null, subtextPositive: null })
-    expect(c[CAP]).toMatchObject({ value: expect.stringMatching(/^\$[\d.]+[KMBT]$/), subtext: null, subtextPositive: null })
+    expect(c[CAP]).toMatchObject({ value: expect.any(Number), change24h: null })
   })
 
   it('labels a price it does not have: "—" and no change, never a made-up number', async () => {
     fetchNativeQuote.mockResolvedValue(null)
     const c = await home()
     expect(c[PRICE]).toMatchObject({ value: '—', subtext: null, subtextPositive: null })
-    expect(c[CAP]).toMatchObject({ value: '—', subtext: null })
+    expect(c[CAP]).toMatchObject({ value: null, change24h: null, supply: null })
   })
 })

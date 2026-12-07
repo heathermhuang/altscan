@@ -29,6 +29,38 @@ describe('live last-transaction time', () => {
   })
 })
 
+describe('live native price', () => {
+  it('takes a quote fetched later than the one held and drops an earlier one', async () => {
+    const { getLiveQuote, publishLiveQuote } = await import('@/lib/live-latest')
+    publishLiveQuote({ price: 600, change24h: 1, at: 2000 })
+    publishLiveQuote({ price: 590, change24h: 0.5, at: 1000 }) // another instance's older fetch
+    expect(getLiveQuote()?.price).toBe(600)
+    publishLiveQuote({ price: 605, change24h: 1.2, at: 3000 })
+    expect(getLiveQuote()?.price).toBe(605)
+  })
+
+  it('lets a quote lapse when no newer one arrives in LIVE_QUOTE_MAX_MS, and tells subscribers', async () => {
+    vi.useFakeTimers()
+    try {
+      const { getLiveQuote, publishLiveQuote, subscribeLiveLatest, LIVE_QUOTE_MAX_MS } = await import('@/lib/live-latest')
+      const fn = vi.fn()
+      const off = subscribeLiveLatest(fn)
+      publishLiveQuote({ price: 610, change24h: 1, at: 10_000 })
+      vi.advanceTimersByTime(LIVE_QUOTE_MAX_MS - 1000)
+      expect(getLiveQuote()?.price).toBe(610)
+      publishLiveQuote({ price: 610, change24h: 1, at: 10_000 }) // the same quote again does not renew it
+      vi.advanceTimersByTime(1000)
+      expect(getLiveQuote()).toBeNull()
+      expect(fn).toHaveBeenCalledTimes(2) // the publish, then the lapse
+      publishLiveQuote({ price: 611, change24h: 1, at: 20_000 }) // a newer one revives the card
+      expect(getLiveQuote()?.price).toBe(611)
+      off()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('live 24h transaction count', () => {
   it('takes a count for the same or a newer block and drops one for an older block', async () => {
     const { getLiveTx24h, publishLiveTx24h, subscribeLiveLatest } = await import('@/lib/live-latest')

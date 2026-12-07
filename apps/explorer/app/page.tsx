@@ -1,12 +1,13 @@
 import { db, schema } from '@/lib/db'
 import { desc, sql } from 'drizzle-orm'
 import Link from 'next/link'
-import { formatCompactUsd, formatPercent, timeAgo } from '@/lib/format'
+import { formatPercent, timeAgo } from '@/lib/format'
 import { BlockTable } from '@/components/blocks/BlockTable'
 import { TxTable } from '@/components/transactions/TxTable'
 import { LiveBlockTape } from '@/components/home/LiveBlockTape'
 import { LiveLatestBlock } from '@/components/home/LiveLatestBlock'
 import { LiveTx24h } from '@/components/home/LiveTx24h'
+import { LiveMarketCap } from '@/components/home/LiveMarketCap'
 import { SearchBar } from '@/components/layout/SearchBar'
 import { AutoRefresh } from '@/components/ui/AutoRefresh'
 import { chainConfig } from '@/lib/chain'
@@ -145,7 +146,7 @@ let refinedSupply: number | null = null
 function deriveMarketCap(
   price: NativeQuote | null,
   capRaw: { value: number; change24h: number } | null,
-): { value: number; change24h: number | null } | null {
+): { value: number; change24h: number | null; supply: number } | null {
   if (!price || price.price <= 0) return null
   if (capRaw && capRaw.value > 0) {
     // Refine supply from a fresh cap, but reject outliers so one bad/stale/wrong-unit
@@ -161,7 +162,7 @@ function deriveMarketCap(
   const supply = refinedSupply ?? chainConfig.nativeCirculatingSupply
   if (!(supply > 0)) return null
   // Supply is ~constant over 24h, so the cap's 24h change tracks the price's.
-  return { value: price.price * supply, change24h: price.change24h }
+  return { value: price.price * supply, change24h: price.change24h, supply }
 }
 
 export default async function HomePage() {
@@ -258,11 +259,11 @@ export default async function HomePage() {
             last={latestTxs[0] ? Math.floor(new Date(latestTxs[0].timestamp).getTime() / 1000) : null}
             lastText={latestTxs[0] ? `last ${timeAgo(new Date(latestTxs[0].timestamp))}` : null}
           />
-          <StatCard
+          <LiveMarketCap
             label={`${chainConfig.currency} Market Cap`}
-            value={marketCap ? formatCompactUsd(marketCap.value) : '—'}
-            subtext={marketCap?.change24h == null ? null : formatPercent(marketCap.change24h)}
-            subtextPositive={marketCap?.change24h == null ? null : marketCap.change24h >= 0}
+            value={marketCap?.value ?? null}
+            change24h={marketCap?.change24h ?? null}
+            supply={marketCap?.supply ?? null}
           />
           <StatCard
             label={`${chainConfig.currency} Price`}

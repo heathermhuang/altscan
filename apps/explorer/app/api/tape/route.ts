@@ -4,16 +4,27 @@ import { queryRecentTape } from '@/lib/recent-tape'
 import { decodeTape } from '@/lib/tape'
 import { tx24hCounter } from '@/lib/tx-count-24h-db'
 import { swallow } from '@/lib/observability'
+import { fetchNativeQuote } from '@/lib/native-price'
+import { createQuoteCache, type TimedQuote } from '@/lib/live-quote'
 
 // An API route may be dynamic; a page may not (AGENTS.md: ISR only).
 export const dynamic = 'force-dynamic'
 
 /** Every open homepage polls this (lib/live-tape.ts: LIVE_POLL_MS); one query serves them all for this long. */
 const FRESH_MS = 2000
-interface TapeBody { tape: string; tx24h: number | null }
+interface TapeBody { tape: string; tx24h: number | null; quote: TimedQuote | null }
 let memo: { at: number; flight: Promise<TapeBody> } | null = null
+/**
+ * The native price for the Market Cap card: refreshed in the background every 10s, never awaited.
+ * Uncached at the fetch (revalidate 0): this memo is the cache, and Next's would serve each price a
+ * cycle late.
+ */
+const quotes = createQuoteCache(() => fetchNativeQuote(0), { onError: e => swallow('api/tape quote', e) })
 
-/** The tape, and the 24h transaction count up to its newest block (null if that count failed: the tape still goes out). */
+/**
+ * The tape, the 24h transaction count up to its newest block (null if that count failed: the tape
+ * still goes out), and the last native price quote (null until one has been fetched).
+ */
 async function queryTapeBody(): Promise<TapeBody> {
   const tape = (await queryRecentTape()) ?? ''
   const newest = decodeTape(tape).reduce<[number, number] | null>((m, [n, t]) => (!m || n > m[0] ? [n, t] : m), null)
@@ -21,7 +32,7 @@ async function queryTapeBody(): Promise<TapeBody> {
   if (newest) {
     try { tx24h = await tx24hCounter.at(newest[0], newest[1]) } catch (e) { swallow('api/tape tx24h', e) }
   }
-  return { tape, tx24h }
+  return { tape, tx24h, quote: quotes.get() }
 }
 
 function latestTape(): Promise<TapeBody> {
@@ -36,8 +47,8 @@ function latestTape(): Promise<TapeBody> {
 }
 
 /**
- * GET /api/tape: the newest blocks in `encodeTape` form and the 24h transaction count up to the
- * newest one (lib/tx-count-24h.ts), for the homepage's live tape and its stat cards
+ * GET /api/tape: the newest blocks in `encodeTape` form, the 24h transaction count up to the
+ * newest one (lib/tx-count-24h.ts) and the native price, for the homepage's live tape and its stat cards
  * (components/home/LiveBlockTape.tsx). Not part of the public API: its shape follows the tape.
  */
 export async function GET(request: Request) {
