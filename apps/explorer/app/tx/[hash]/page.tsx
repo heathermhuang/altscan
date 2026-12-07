@@ -460,7 +460,7 @@ export default async function TxDetailPage({
           ) : (
             <>
               <span className="font-semibold text-ink">{outcome === 'success' ? 'Succeeded' : 'Failed'}</span>{' '}
-              {timeAgo(new Date(tx.timestamp))} and paid {formatNativeToken(fee, 8)} {chainConfig.currency} in fees.
+              <LiveAge at={new Date(tx.timestamp).getTime()} initial={timeAgo(new Date(tx.timestamp))} /> and paid {formatNativeToken(fee, 8)} {chainConfig.currency} in fees.
               {gasUsed > 0n && gasUsed < MAX_REASONABLE_GAS && (
                 <> It used {formatNumber(Number(gasUsed))} gas{blockShare && `, ${blockShare}% of its block`}.</>
               )}

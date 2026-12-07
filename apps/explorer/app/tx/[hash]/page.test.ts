@@ -508,4 +508,20 @@ describe('/tx/[hash] confirmations and age', () => {
     state.fetchTxFromRpc.mockResolvedValue(rpcTx({ blockNumber: 0, pending: true }))
     expect(factOf(await render(), 'Age')?.props.children).toBe('—')
   })
+
+  // The sentence under the hash: "Succeeded 3m ago and paid …".
+  const summaryAges = (tree: ReactNode) => {
+    const sentence = findAll(tree, p => typeof p.className === 'string' && p.className.includes('leading-relaxed'))[0]
+    return findAll(sentence?.children as ReactNode, p => typeof p.at === 'number' && 'initial' in p)
+  }
+
+  it('the summary sentence ticks the same age as the Age line', async () => {
+    state.dbTx = indexedTx()
+    expect(summaryAges(await render())).toEqual([{ at: Date.parse('2026-10-10T00:00:00.000Z'), initial: expect.stringMatching(/^\d+d ago$/) }])
+  })
+
+  it('a pending tx: the sentence claims no age', async () => {
+    state.fetchTxFromRpc.mockResolvedValue(rpcTx({ blockNumber: 0, pending: true }))
+    expect(summaryAges(await render())).toEqual([])
+  })
 })
