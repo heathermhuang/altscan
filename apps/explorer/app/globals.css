@@ -811,6 +811,18 @@
     overflow: hidden;
     border-radius: 3px;
   }
+  /* The live homepage tape (components/home/LiveBlockTape.tsx): a new block grows in from nothing at the
+     right end while the oldest shrinks away at the left, so the row slides. The negative margin takes up
+     the 2px gap beside a tile at zero width, so nothing jumps when the leaving one is removed. Without
+     motion the tiles just change (the component adds no leaving tiles then). */
+  @media (prefers-reduced-motion: no-preference) {
+    .tp-gap > li.in {
+      animation: tp-in 0.35s ease-out;
+    }
+    .tp-gap > li.out {
+      animation: tp-out 0.35s ease-in forwards;
+    }
+  }
   .bt-chip {
     --q: var(--p-sm, var(--p));   /* HTML cached by the previous build carries --p only */
     left: calc(var(--q) * 100%);
@@ -1136,5 +1148,21 @@
   :is(.rsv-card, .rsv-compact, .rsv-footer):has(> [data-ad-empty]) {
     min-height: 0;
     margin: 0;
+  }
+}
+
+/* Live block tape slide (".tp-gap > li.in / .out" above). Each animates from or to the tile's own --w. */
+@keyframes tp-in {
+  from {
+    flex-grow: 0;
+    min-width: 0;
+    margin-left: -2px;
+  }
+}
+@keyframes tp-out {
+  to {
+    flex-grow: 0;
+    min-width: 0;
+    margin-right: -2px;
   }
 }
