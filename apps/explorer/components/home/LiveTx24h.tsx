@@ -7,7 +7,7 @@ import { timeAgo } from '@/lib/time-ago'
  * The homepage's 24H Transactions card, live: the count /api/tape sends with every poll (it is kept
  * current per block on the server, lib/tx-count-24h.ts), and "last Xs ago" from the newest block on
  * the live tape that has transactions, ticking. `count` and `last` are the cached page's (unix seconds
- * and its rendered text), so the first render matches the HTML. Same markup as the page's StatCard.
+ * and its rendered text), so the first render matches the HTML. Same markup as the other homepage stat cards.
  */
 export function LiveTx24h({ count, last, lastText }: { count: number | null; last: number | null; lastText: string | null }) {
   const liveCount = useSyncExternalStore(subscribeLiveLatest, getLiveTx24h, () => null)

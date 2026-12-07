@@ -1,13 +1,14 @@
 import { db, schema } from '@/lib/db'
 import { desc, sql } from 'drizzle-orm'
 import Link from 'next/link'
-import { formatPercent, timeAgo } from '@/lib/format'
+import { timeAgo } from '@/lib/format'
 import { BlockTable } from '@/components/blocks/BlockTable'
 import { TxTable } from '@/components/transactions/TxTable'
 import { LiveBlockTape } from '@/components/home/LiveBlockTape'
 import { LiveLatestBlock } from '@/components/home/LiveLatestBlock'
 import { LiveTx24h } from '@/components/home/LiveTx24h'
 import { LiveMarketCap } from '@/components/home/LiveMarketCap'
+import { LivePrice } from '@/components/home/LivePrice'
 import { SearchBar } from '@/components/layout/SearchBar'
 import { AutoRefresh } from '@/components/ui/AutoRefresh'
 import { chainConfig } from '@/lib/chain'
@@ -197,12 +198,6 @@ export default async function HomePage() {
   ])
   const txCount24h = await dbTimeout(fetchTxCount24h(latestBlock), null)
 
-  const priceDisplay = nativePrice
-    ? `$${nativePrice.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : '—'
-  const changeDisplay = nativePrice?.change24h == null ? null : formatPercent(nativePrice.change24h)
-  const changePositive = nativePrice?.change24h == null ? null : nativePrice.change24h >= 0
-
   return (
     <>
       <script
@@ -265,11 +260,10 @@ export default async function HomePage() {
             change24h={marketCap?.change24h ?? null}
             supply={marketCap?.supply ?? null}
           />
-          <StatCard
+          <LivePrice
             label={`${chainConfig.currency} Price`}
-            value={priceDisplay}
-            subtext={changeDisplay}
-            subtextPositive={changePositive}
+            price={nativePrice?.price ?? null}
+            change24h={nativePrice?.change24h ?? null}
           />
         </div>
 
@@ -326,38 +320,6 @@ export default async function HomePage() {
         </section>
       </div>
     </>
-  )
-}
-
-function StatCard({
-  label,
-  value,
-  subtext,
-  subtextPositive,
-}: {
-  label: string
-  value: string
-  subtext?: string | null
-  subtextPositive?: boolean | null
-}) {
-  return (
-    <div>
-      <p className="k">{label}</p>
-      <p className="stat-v">{value}</p>
-      {subtext && (
-        <p
-          className={`stat-s ${
-            subtextPositive === true
-              ? 'text-live'
-              : subtextPositive === false
-              ? 'text-warn'
-              : 'text-mut'
-          }`}
-        >
-          {subtext}
-        </p>
-      )}
-    </div>
   )
 }
 

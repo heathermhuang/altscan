@@ -8,7 +8,7 @@ import { formatCompactUsd, formatPercent } from '@/lib/format-compact'
  * the server, lib/live-quote.ts) times `supply`, the circulating supply the cached page derived its
  * own figure from (app/page.tsx: deriveMarketCap), so the live figure and the page's agree on
  * everything but the price. The 24h change is the price's, as on the page. `value` and `change24h`
- * are the cached page's, so the first render matches the HTML. Same markup as the page's StatCard.
+ * are the cached page's, so the first render matches the HTML. Same markup as the other homepage stat cards.
  */
 export function LiveMarketCap({ label, value, change24h, supply }: {
   label: string

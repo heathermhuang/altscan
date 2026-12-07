@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chainConfig } from '@/lib/chain'
+import { formatNativePrice, formatPercent } from '@/lib/format-compact'
 
 // The homepage's price path: its Price and Market Cap cards read the quote lib/native-price returns, and it
 // has no price chain of its own. The page is an async server component, so it is awaited for its element
-// tree (nothing is rendered) and the StatCards (and the live Market Cap card's props) are read off that.
+// tree (nothing is rendered) and the live Price and Market Cap cards' props are read off that.
 const { fetchNativeQuote } = vi.hoisted(() => ({ fetchNativeQuote: vi.fn() }))
 vi.mock('@/lib/native-price', () => ({ fetchNativeQuote }))
 vi.mock('@/lib/db', async () => {
@@ -22,7 +23,7 @@ function cards(node: unknown, out: Record<string, Record<string, unknown>> = {})
   if (Array.isArray(node)) node.forEach((n) => cards(n, out))
   else if (node && typeof node === 'object') {
     const el = node as El
-    if ((el.type?.name === 'StatCard' || el.type?.name === 'LiveMarketCap') && typeof el.props?.label === 'string') out[el.props.label] = el.props
+    if ((el.type?.name === 'LivePrice' || el.type?.name === 'LiveMarketCap') && typeof el.props?.label === 'string') out[el.props.label] = el.props
     cards(el.props?.children, out)
   }
   return out
@@ -45,12 +46,14 @@ describe('HomePage price path', () => {
     const c = await home()
     expect(fetchNativeQuote).toHaveBeenCalledTimes(1)
     expect(fetchNativeQuote).toHaveBeenCalledWith(60) // the page's own cache window, not the lib's five minutes
-    expect(c[PRICE]).toMatchObject({ value: '$612.50', subtext: '-1.23%', subtextPositive: false })
+    expect(c[PRICE]).toEqual({ label: PRICE, price: 612.5, change24h: -1.234 })
   })
 
-  it('writes a rise with a plus sign', async () => {
-    fetchNativeQuote.mockResolvedValue({ price: 1234.5, change24h: 2 })
-    expect((await home())[PRICE]).toMatchObject({ value: '$1,234.50', subtext: '+2.00%', subtextPositive: true })
+  it('writes the price to two places with separators, and a rise with a plus sign (components/home/LivePrice.tsx)', () => {
+    expect(formatNativePrice(612.5)).toBe('$612.50')
+    expect(formatNativePrice(1234.5)).toBe('$1,234.50')
+    expect(formatPercent(-1.234)).toBe('-1.23%')
+    expect(formatPercent(2)).toBe('+2.00%')
   })
 
   it('derives the market cap from that price and carries its 24h change', async () => {
@@ -64,14 +67,14 @@ describe('HomePage price path', () => {
   it('shows the price with no change line when the source gave no change, rather than "+0.00%"', async () => {
     fetchNativeQuote.mockResolvedValue({ price: 612.5, change24h: null })
     const c = await home()
-    expect(c[PRICE]).toMatchObject({ value: '$612.50', subtext: null, subtextPositive: null })
+    expect(c[PRICE]).toMatchObject({ price: 612.5, change24h: null })
     expect(c[CAP]).toMatchObject({ value: expect.any(Number), change24h: null })
   })
 
   it('labels a price it does not have: "—" and no change, never a made-up number', async () => {
     fetchNativeQuote.mockResolvedValue(null)
     const c = await home()
-    expect(c[PRICE]).toMatchObject({ value: '—', subtext: null, subtextPositive: null })
+    expect(c[PRICE]).toMatchObject({ price: null, change24h: null })
     expect(c[CAP]).toMatchObject({ value: null, change24h: null, supply: null })
   })
 })

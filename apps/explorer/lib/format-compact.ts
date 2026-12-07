@@ -33,6 +33,11 @@ export function formatCompactUsd(n: number | null | undefined): string {
   return formatCompact(n, '$')
 }
 
+/** The homepage's native coin price: "$612.50", "$1,234.50", always two decimals. */
+export function formatNativePrice(n: number): string {
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
 /** Signed percentage to 2dp, e.g. "+3.20%" / "-1.50%". */
 export function formatPercent(n: number): string {
   if (!Number.isFinite(n)) return '—'
