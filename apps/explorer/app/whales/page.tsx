@@ -1,5 +1,6 @@
 import { fetchWhales, rankingNote, type WhalePeriod } from '@/lib/whales'
 import { timeAgo, formatCompactUsd, formatTokenAmount } from '@/lib/format'
+import { LiveAge } from '@/components/tx/LiveAge'
 import Link from 'next/link'
 import { chainConfig } from '@/lib/chain'
 import { BreadcrumbJsonLd } from '@/components/seo/Breadcrumbs'
@@ -123,7 +124,7 @@ export default async function WhalesPage({
               return (
                 <tr key={`${w.hash}-${w.transferType}-${i}`}>
                   <td className="text-mut whitespace-nowrap hidden sm:table-cell">
-                    {timeAgo(w.timestamp)}
+                    <LiveAge at={new Date(w.timestamp).getTime()} initial={timeAgo(w.timestamp)} />
                   </td>
                   <td className="whitespace-nowrap">
                     <Link href={`/tx/${w.hash}`} className="text-acc-ink hover:underline">

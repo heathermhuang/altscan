@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { mediaBlock } from '@/test-support/css-media'
 import { describe, expect, it } from 'vitest'
 import { PROVIDER_DETAIL_CLASS, TxnsTable, type TxnRow } from './TxnsTable'
+import { LiveAge } from '@/components/tx/LiveAge'
 
 // app/globals.css (.dt-ad) lays each row out under 640px by cell POSITION - hash, age, detail, value -
 // from the same cells the desktop table shows. These pin that order, and that no cell carries a
@@ -85,5 +86,23 @@ describe('.dt-ad in app/globals.css', () => {
 
   it('exists only below 640px, so the desktop table is untouched', () => {
     expect(css.replace(phoneMedia, '')).not.toContain('.dt-ad')
+  })
+})
+
+describe('TxnsTable ages', () => {
+  it('every row: the age ticks (LiveAge) from its timestamp, starting from the text the server rendered', () => {
+    const ages: { at: number; initial: string }[] = []
+    const walk = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return
+      if (Array.isArray(n)) { n.forEach(walk); return }
+      const el = n as { type?: unknown; props?: { children?: unknown } }
+      if (el.type === LiveAge) ages.push(el.props as { at: number; initial: string })
+      walk(el.props?.children)
+    }
+    walk(TxnsTable({ caption: 'c', rows, currency: 'BNB', detailHeading: 'From / To' }))
+    expect(ages).toEqual([
+      { at: new Date(rows[0].timestamp).getTime(), initial: '3h ago' },
+      { at: new Date(rows[1].timestamp).getTime(), initial: '2d ago' },
+    ])
   })
 })

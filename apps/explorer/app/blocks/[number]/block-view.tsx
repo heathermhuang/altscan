@@ -5,6 +5,10 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { TxTable } from '@/components/transactions/TxTable'
 import { formatGwei, formatNumber, formatUtc, timeAgo } from '@/lib/format'
+import { LiveAge } from '@/components/tx/LiveAge'
+import { LiveConfirmations } from '@/components/tx/LiveConfirmations'
+import { fetchChainTip } from '@/lib/chain-tip'
+import { freshFor } from '@/lib/live-lists'
 import { CopyButton } from '@/components/ui/CopyButton'
 import { Icon } from '@/components/ui/Icon'
 import { Pagination } from '@/components/ui/Pagination'
@@ -83,6 +87,13 @@ export async function blockMetadata(blockNumber: number, page: number | null): P
   }
 }
 
+/**
+ * The chain tip for the live confirmation count, one node call per 3 s however many block pages render
+ * (crawlers fetch each block once, so a call per render would scale with the crawl). Never rejects:
+ * null when the node and the database both fail, and the count then starts from the first poll.
+ */
+const chainTipNow = freshFor(3000, fetchChainTip)
+
 export async function BlockView({ blockNumber, page }: { blockNumber: number; page: number | null }) {
   if (isNaN(blockNumber) || blockNumber < 0 || !Number.isInteger(blockNumber) || page === null) notFound()
 
@@ -128,9 +139,10 @@ export async function BlockView({ blockNumber, page }: { blockNumber: number; pa
 
   // The zoom: this block's own transactions. Same omission rules as the tape (two indexed reads).
   // The two reads are independent, so they run together; each keeps its own failure handling.
-  const [tape, strip] = await Promise.all([
+  const [tape, strip, chainTip] = await Promise.all([
     fromRpc ? null : loadTape(),
     fromRpc ? null : getBlockStrip(blockNumber),
+    chainTipNow(),
   ])
 
   const gasUsedPct = block.gasUsed && block.gasLimit
@@ -181,9 +193,11 @@ export async function BlockView({ blockNumber, page }: { blockNumber: number; pa
       <dl className="ledger mb-6">
         <Fact
           label="Age"
-          value={timeAgo(new Date(block.timestamp))}
+          value={<LiveAge at={new Date(block.timestamp).getTime()} initial={timeAgo(new Date(block.timestamp))} />}
           sub={formatUtc(new Date(block.timestamp))}
-        />
+        >
+          <LiveConfirmations blockNumber={block.number} tip={chainTip} />
+        </Fact>
         <Fact label="Transactions" value={formatNumber(block.txCount)} />
         <Fact label="Gas used" value={`${gasUsedPct}%`} sub={formatNumber(Number(block.gasUsed ?? 0))}>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-acc-t" aria-hidden="true">
@@ -267,7 +281,7 @@ function Fact({
   children,
 }: {
   label: string
-  value: string
+  value: React.ReactNode
   sub?: string
   title?: string
   children?: React.ReactNode

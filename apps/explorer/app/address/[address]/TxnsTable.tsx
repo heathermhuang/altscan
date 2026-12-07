@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { formatNativeToken, timeAgo } from '@/lib/format'
+import { LiveAge } from '@/components/tx/LiveAge'
 import { shortHash } from '@/lib/address-display'
 
 /**
@@ -59,7 +60,7 @@ export function TxnsTable({ caption, rows, currency, detailHeading, detailClass,
             <td>
               <Link href={`/tx/${r.hash}`}>{shortHash(r.hash)}</Link>
             </td>
-            <td className="text-mut">{timeAgo(new Date(r.timestamp))}</td>
+            <td className="text-mut"><LiveAge at={new Date(r.timestamp).getTime()} initial={timeAgo(new Date(r.timestamp))} /></td>
             <td className={detailClass}>{r.detail}</td>
             <td>
               {formatNativeToken(r.value)}

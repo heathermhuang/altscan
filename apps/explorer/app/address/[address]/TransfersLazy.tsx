@@ -6,6 +6,7 @@ import { chainConfig } from '@/lib/chain-client'
 import type { TokenTransferRow } from '@/lib/providers'
 import type { Lookalike } from '@/lib/lookalike-note'
 import { formatDecimalAmount, timeAgo, tokenText } from '@/lib/format'
+import { LiveAge } from '@/components/tx/LiveAge'
 import { shortHash } from '@/lib/address-display'
 import { AddressLink } from '@/components/ui/AddressLink'
 import { LinkInName } from '@/components/ui/LinkInName'
@@ -48,7 +49,7 @@ export function ProviderTransferRow({ t, addr }: { t: ServedTransfer; addr: stri
         </Link>
       </td>
       <td className="px-3 sm:px-4 py-2 font-mono text-[13px] text-mut hidden sm:table-cell">
-        {timeAgo(new Date(t.blockTimestamp))}
+        <LiveAge at={new Date(t.blockTimestamp).getTime()} initial={timeAgo(new Date(t.blockTimestamp))} />
       </td>
       <td className="px-3 sm:px-4 py-2 font-mono text-[13px] hidden sm:table-cell">
         <AddressLink address={t.fromAddress} self={t.fromAddress.toLowerCase() === addr} />
