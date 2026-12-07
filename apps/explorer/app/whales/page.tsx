@@ -92,8 +92,11 @@ export default async function WhalesPage({
         ))}
       </div>
 
-      {/* The ranking is a cached snapshot retaken every few minutes; an open page picks up each new one. */}
+      {/* The ranking is a cached snapshot retaken every few minutes; an open page picks up each new one. Keyed by
+          period: a period link keeps this component mounted, and it must start from that period's ranking, not
+          hold the last one's. */}
       <LiveWhalesTable
+        key={period}
         initial={liveWhalesFrom(ranking)}
         period={period}
         caption={`Large transfers on ${chainConfig.name} — ${PERIOD_CAPTIONS[period]}`}
