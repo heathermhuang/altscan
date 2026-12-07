@@ -2,11 +2,13 @@ import { dbErrorMessage } from '@altscan/db'
 import { schema } from '@/lib/db'
 import { BLOCKS_REVALIDATE_SECONDS, fetchBlockPage, parseBlock, parsePageParam, PER_PAGE } from '@/lib/list-pages'
 import { BlockTable } from '@/components/blocks/BlockTable'
+import { LiveBlockList } from '@/components/blocks/LiveBlockList'
+import { liveBlocksFrom } from '@/lib/live-lists'
 import { Pagination } from '@/components/ui/Pagination'
 import { BreadcrumbJsonLd } from '@/components/seo/Breadcrumbs'
 import type { Metadata } from 'next'
 import { chainConfig } from '@/lib/chain'
-import { BlockTape } from '@/components/home/BlockTape'
+import { LiveBlockTape } from '@/components/home/LiveBlockTape'
 import { queryRecentTape } from '@/lib/recent-tape'
 import { createPageCache } from '@/lib/page-cache'
 import { MAX_LIST_ROWS } from '@/lib/list-depth'
@@ -69,9 +71,12 @@ export default async function BlocksPage({
         <p className="mt-2 text-sm text-ink2">The latest {chainConfig.name} blocks, newest first.</p>
       </div>
     </div>
-    {tape && <BlockTape tape={tape} chainName={chainConfig.name} />}
+    {tape && <LiveBlockTape tape={tape} chainName={chainConfig.name} />}
     <div className={`max-w-7xl mx-auto px-4 pb-8${tape ? ' pt-6' : ''}`}>
-      <BlockTable blocks={blocks} gasBar />
+      {/* Page 1 is live, tape and table, as on the homepage; a later page is history and stays put. */}
+      {page === 1
+        ? <LiveBlockList initial={liveBlocksFrom(blocks)} caption={`Recent blocks on ${chainConfig.name}`} />
+        : <BlockTable blocks={blocks} gasBar />}
       <div className="mt-4 flex justify-end">
         <Pagination page={page} total={Math.min(total, MAX_LIST_ROWS)} perPage={PER_PAGE} rowsOnPage={blocks.length} baseUrl="/blocks" />
       </div>

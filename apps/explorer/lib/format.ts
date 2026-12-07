@@ -73,11 +73,6 @@ export function formatGwei(wei: bigint | string): string {
   return gwei.toFixed(decimals).replace(/\.?0+$/, '')
 }
 
-export function formatNumber(n: number | bigint): string {
-  if (typeof n === 'bigint') return n.toLocaleString('en-US')
-  return Number(n).toLocaleString('en-US')
-}
-
 /**
  * A holder count, or "—" when it is 0. Counts are recomputed on an interval (and the token
  * row starts at 0), so a 0 above a populated holder list is a lag artifact, not a reading.
@@ -107,8 +102,8 @@ export function formatUsdPrice(n: number): string {
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: max })}`
 }
 
-export { formatCompact, formatCompactUsd, formatPercent } from './format-compact'
-import { formatCompact } from './format-compact'
+export { formatCompact, formatCompactUsd, formatPercent, formatNumber, ordinal, formatShare } from './format-compact'
+import { formatCompact, formatNumber } from './format-compact'
 
 /**
  * A token amount for a dense table, from its raw base units: exact to four places under 1,000
@@ -309,19 +304,8 @@ export function formatDecimalAmount(valueFormatted: string): string {
     : formatTokenAmount(digits * 10n ** BigInt(-places), 0, 6)
 }
 
-/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st. */
-export function ordinal(n: number): string {
-  const t = n % 100
-  if (t >= 11 && t <= 13) return `${n}th`
-  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
-}
-
 /** Thousands separators in the integer part of an already formatted decimal string ("200154.69" → "200,154.69"). */
 export function groupDigits(s: string): string {
   return s.replace(/^(\d+)/, d => d.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
 }
 
-/** A percentage to one decimal. A non-zero share under 0.1 reads "<0.1", never a false "0.0". */
-export function formatShare(pct: number): string {
-  return pct > 0 && pct < 0.1 ? '<0.1' : pct.toFixed(1)
-}

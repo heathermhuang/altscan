@@ -11,7 +11,8 @@ vi.mock('@/lib/block-strip', () => ({ getBlockStrip }))
 vi.mock('@/lib/list-pages', async (orig) => ({ ...(await orig<typeof import('@/lib/list-pages')>()), fetchTxPage }))
 
 import TransactionsPage from './page'
-import { BlockStrip } from '@/components/tape/BlockStrip'
+import { LiveTxList } from '@/components/transactions/LiveTxList'
+import { TxTable } from '@/components/transactions/TxTable'
 
 function find(node: ReactNode, type: unknown): { props: Record<string, unknown> } | null {
   if (!node || typeof node !== 'object') return null
@@ -41,26 +42,28 @@ describe('/txs strip', () => {
     expect(createPageCache.mock.calls.filter(c => c[0] === 'txs-strip')).toHaveLength(1)   // once at import, never per request
   })
 
-  it('page 1 draws the strip of the first row\'s block', async () => {
-    const strip = find(await render(), BlockStrip)
+  it('page 1 is the live list, starting from the strip of the first row\'s block', async () => {
+    const live = find(await render(), LiveTxList)
     expect(getBlockStrip).toHaveBeenCalledWith(777)
-    expect(strip?.props).toMatchObject({ blockNumber: 777, gasLimit: 1_000_000, txs: STRIP.txs })
-    expect(strip?.props.current).toBeUndefined()
+    expect(live?.props.initial).toMatchObject({ n: 777, strip: { n: 777, gasLimit: 1_000_000, txs: STRIP.txs } })
+    expect((live?.props.initial as { rows: unknown[] }).rows).toHaveLength(2)
   })
 
-  it('page 2 draws none and does not query one', async () => {
-    expect(find(await render('2'), BlockStrip)).toBeNull()
+  it('page 2 is the static table: no strip, and none queried', async () => {
+    const tree = await render('2')
+    expect(find(tree, LiveTxList)).toBeNull()
+    expect(find(tree, TxTable)).not.toBeNull()
     expect(getBlockStrip).not.toHaveBeenCalled()
   })
 
   it('a block that cannot be drawn (null) renders no band', async () => {
     getBlockStrip.mockResolvedValue(null)
-    expect(find(await render(), BlockStrip)).toBeNull()
+    expect((find(await render(), LiveTxList)?.props.initial as { strip: unknown }).strip).toBeNull()
   })
 
   it('an empty page (failed table query) renders no band', async () => {
     fetchTxPage.mockRejectedValue(new Error('db down'))
-    expect(find(await render(), BlockStrip)).toBeNull()
+    expect(find(await render(), LiveTxList)?.props.initial).toMatchObject({ n: 0, rows: [], strip: null })
     expect(getBlockStrip).not.toHaveBeenCalled()
   })
 })
