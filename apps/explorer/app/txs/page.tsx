@@ -2,6 +2,8 @@ import { dbErrorMessage } from '@altscan/db'
 import { schema } from '@/lib/db'
 import { fetchTxPage, parseTx, parsePageParam, PER_PAGE, TXS_REVALIDATE_SECONDS } from '@/lib/list-pages'
 import { TxTable } from '@/components/transactions/TxTable'
+import { LiveTxList } from '@/components/transactions/LiveTxList'
+import { liveTxsFrom, newestBlockOf } from '@/lib/live-lists'
 import { Pagination } from '@/components/ui/Pagination'
 import { BreadcrumbJsonLd } from '@/components/seo/Breadcrumbs'
 import type { Metadata } from 'next'
@@ -9,7 +11,6 @@ import { chainConfig } from '@/lib/chain'
 import { getBlockStrip } from '@/lib/block-strip'
 import { createPageCache } from '@/lib/page-cache'
 import { MAX_LIST_ROWS } from '@/lib/list-depth'
-import { BlockStrip } from '@/components/tape/BlockStrip'
 
 // Next.js statically analyses route segment config and cannot resolve an
 // imported identifier here — `export const revalidate = TXS_REVALIDATE_SECONDS`
@@ -50,8 +51,15 @@ export default async function TransactionsPage({
     console.error('[txs] page query failed:', dbErrorMessage(err))
   }
 
-  // Page 1 only: the strip is the newest row's block, and a later page's first row is not "now".
-  const strip = page === 1 && txs[0] ? await cachedStrip(Number(txs[0].blockNumber)) : null
+  // Page 1 only: the strip is the page's newest block, and a later page's rows are not "now".
+  const newest = newestBlockOf(txs)
+  const strip = page === 1 && newest ? await cachedStrip(newest) : null
+
+  const pagination = (
+    <div className="mt-4 flex justify-end">
+      <Pagination page={page} total={Math.min(total, MAX_LIST_ROWS)} perPage={PER_PAGE} rowsOnPage={txs.length} baseUrl="/txs" />
+    </div>
+  )
 
   return (
     <>
@@ -63,15 +71,17 @@ export default async function TransactionsPage({
         <p className="mt-2 text-sm text-ink2">The latest {chainConfig.name} transactions, newest first.</p>
       </div>
     </div>
-    {strip && (
-      <BlockStrip txs={strip.txs} blockNumber={Number(txs[0].blockNumber)} gasLimit={strip.gasLimit} chainName={chainConfig.name} />
-    )}
-    <div className={`max-w-7xl mx-auto px-4 pb-8${strip ? ' pt-6' : ''}`}>
-      <TxTable txs={txs} />
-      <div className="mt-4 flex justify-end">
-        <Pagination page={page} total={Math.min(total, MAX_LIST_ROWS)} perPage={PER_PAGE} rowsOnPage={txs.length} baseUrl="/txs" />
+    {/* Page 1 is live, strip and table, as on the homepage; a later page is history and stays put. */}
+    {page === 1 ? (
+      <LiveTxList initial={liveTxsFrom(txs, strip)} caption={`${chainConfig.name} transactions`} chainName={chainConfig.name}>
+        {pagination}
+      </LiveTxList>
+    ) : (
+      <div className="max-w-7xl mx-auto px-4 pb-8">
+        <TxTable txs={txs} />
+        {pagination}
       </div>
-    </div>
+    )}
     </>
   )
 }

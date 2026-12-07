@@ -21,8 +21,9 @@ export function toBlockRowView(b: BlockRow, now: number = Date.now()): BlockRowV
     ago: timeAgo(date, now),
     txCount: b.txCount,
     validator: shortenAddress(b.miner),
-    gasUsed: b.gasUsed,
-    gasLimit: b.gasLimit,
+    // Strings, so a row can cross to the client and through JSON; no gas (0 or null) stays null and reads "—".
+    gasUsed: b.gasUsed ? String(b.gasUsed) : null,
+    gasLimit: b.gasLimit == null ? null : String(b.gasLimit),
   }
 }
 

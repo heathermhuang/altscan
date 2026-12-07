@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { formatNumber, formatShare, ordinal } from '@/lib/format'
+import { formatNumber, formatShare, ordinal } from '@/lib/format-compact'
 import { stripFills, stripWeight, txShareOfBlock, type StripTx } from '@/lib/tape'
 
 const LEGEND = 'width = gas used · fill = gas price paid · ▨ failed · in block order'

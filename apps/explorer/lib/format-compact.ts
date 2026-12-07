@@ -1,5 +1,5 @@
 /**
- * Compact numbers and signed percentages. Their own module with no imports, so a client component can
+ * Compact numbers, signed percentages and the other plain number formats. Their own module with no imports, so a client component can
  * use them without lib/format (which pulls ethers). lib/format re-exports them.
  */
 
@@ -42,4 +42,21 @@ export function formatNativePrice(n: number): string {
 export function formatPercent(n: number): string {
   if (!Number.isFinite(n)) return '—'
   return `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`
+}
+
+export function formatNumber(n: number | bigint): string {
+  if (typeof n === 'bigint') return n.toLocaleString('en-US')
+  return Number(n).toLocaleString('en-US')
+}
+
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st. */
+export function ordinal(n: number): string {
+  const t = n % 100
+  if (t >= 11 && t <= 13) return `${n}th`
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+}
+
+/** A percentage to one decimal. A non-zero share under 0.1 reads "<0.1", never a false "0.0". */
+export function formatShare(pct: number): string {
+  return pct > 0 && pct < 0.1 ? '<0.1' : pct.toFixed(1)
 }
