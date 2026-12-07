@@ -69,6 +69,7 @@ import { CALLDATA_TRANSFER_LABEL, TRUNCATED_INPUT_NOTE } from '@/lib/tx-view'
 import TxDetailPage from './page'
 import { LiveConfirmations } from '@/components/tx/LiveConfirmations'
 import { LiveAge } from '@/components/tx/LiveAge'
+import { PendingWatch } from '@/components/tx/PendingWatch'
 
 const HASH = '0x' + 'ab'.repeat(32)
 const render = () => TxDetailPage({ params: Promise.resolve({ hash: HASH }) })
@@ -518,6 +519,22 @@ describe('/tx/[hash] confirmations and age', () => {
   it('the summary sentence ticks the same age as the Age line', async () => {
     state.dbTx = indexedTx()
     expect(summaryAges(await render())).toEqual([{ at: Date.parse('2026-10-10T00:00:00.000Z'), initial: expect.stringMatching(/^\d+d ago$/) }])
+  })
+
+  it('a pending tx watches for its block; an indexed one does not', async () => {
+    const watchers = (node: ReactNode, out: { props: { hash: string } }[] = []): { props: { hash: string } }[] => {
+      if (!node || typeof node !== 'object') return out
+      if (Array.isArray(node)) { for (const n of node) watchers(n, out); return out }
+      const el = node as { type?: unknown; props?: { hash: string; children?: ReactNode } }
+      if (el.type === PendingWatch) out.push(el as { props: { hash: string } })
+      return watchers(el.props?.children, out)
+    }
+    state.fetchTxFromRpc.mockResolvedValue(rpcTx({ blockNumber: 0, pending: true }))
+    const pendingTree = await render()
+    expect(watchers(pendingTree).map(w => w.props)).toEqual([{ hash: HASH }])
+    state.dbTx = indexedTx()
+    state.fetchTxFromRpc.mockReset()
+    expect(watchers(await render())).toHaveLength(0)
   })
 
   it('a pending tx: the sentence claims no age', async () => {
