@@ -68,6 +68,7 @@ import { fetchTxInputFromRpc, getTxBody } from '@/lib/body-cache'
 import { CALLDATA_TRANSFER_LABEL, TRUNCATED_INPUT_NOTE } from '@/lib/tx-view'
 import TxDetailPage from './page'
 import { LiveConfirmations } from '@/components/tx/LiveConfirmations'
+import { LiveAge } from '@/components/tx/LiveAge'
 
 const HASH = '0x' + 'ab'.repeat(32)
 const render = () => TxDetailPage({ params: Promise.resolve({ hash: HASH }) })
@@ -472,15 +473,16 @@ describe('/tx/[hash] headline', () => {
   })
 })
 
-describe('/tx/[hash] confirmations', () => {
+describe('/tx/[hash] confirmations and age', () => {
   // The Block fact's confirmation line is its `after` prop, which `find` (children only) does not walk.
-  function blockFact(node: ReactNode): { props: Record<string, unknown> } | null {
+  function factOf(node: ReactNode, label: string): { props: Record<string, unknown> } | null {
     if (!node || typeof node !== 'object') return null
-    if (Array.isArray(node)) { for (const n of node) { const f = blockFact(n); if (f) return f } return null }
+    if (Array.isArray(node)) { for (const n of node) { const f = factOf(n, label); if (f) return f } return null }
     const el = node as { props?: { label?: unknown; children?: ReactNode } }
-    if (el.props?.label === 'Block') return el as { props: Record<string, unknown> }
-    return blockFact(el.props?.children)
+    if (el.props?.label === label) return el as { props: Record<string, unknown> }
+    return factOf(el.props?.children, label)
   }
+  const blockFact = (node: ReactNode) => factOf(node, 'Block')
 
   it('an indexed tx counts live from the chain tip the page read', async () => {
     state.dbTx = indexedTx()
@@ -492,5 +494,18 @@ describe('/tx/[hash] confirmations', () => {
   it('a pending tx in no block has no confirmation line', async () => {
     state.fetchTxFromRpc.mockResolvedValue(rpcTx({ blockNumber: 0, pending: true }))
     expect(blockFact(await render())?.props.after).toBeUndefined()
+  })
+
+  it('an indexed tx: the age ticks from its timestamp, starting from the age the server rendered', async () => {
+    state.dbTx = indexedTx()
+    const age = factOf(await render(), 'Age')?.props.children as { type: unknown; props: { at: number; initial: string } }
+    expect(age.type).toBe(LiveAge)
+    expect(age.props.at).toBe(Date.parse('2026-10-10T00:00:00.000Z'))
+    expect(age.props.initial).toMatch(/^\d+d ago$/)
+  })
+
+  it('a pending tx has no age', async () => {
+    state.fetchTxFromRpc.mockResolvedValue(rpcTx({ blockNumber: 0, pending: true }))
+    expect(factOf(await render(), 'Age')?.props.children).toBe('—')
   })
 })
