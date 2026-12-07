@@ -3,7 +3,7 @@
  * receipt) drops the page's cached pending render; pending changes nothing; unknown is 404; a failed
  * node is 503, never a guess.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   row: false, dbFails: false, allowed: true,
@@ -40,10 +40,12 @@ async function get(hash = HASH) {
 }
 
 beforeEach(() => {
+  vi.resetModules() // a fresh route module: its once-a-minute memory starts empty
   Object.assign(h, { row: false, dbFails: false, allowed: true })
   h.rpc.mockReset()
   h.revalidatePath.mockReset()
 })
+afterEach(() => { vi.useRealTimers() })
 
 describe('GET /api/tx/<hash>/status', () => {
   it('indexed: in a block, the cached page is dropped, and the node is not asked', async () => {
@@ -77,6 +79,18 @@ describe('GET /api/tx/<hash>/status', () => {
     h.rpc.mockRejectedValue(new Error('timeout'))
     expect((await get()).status).toBe(503)
     expect(h.revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('a landed page is dropped once a minute per hash, however often it is asked about', async () => {
+    vi.useFakeTimers()
+    h.row = true
+    await get()
+    await get()
+    await get('0x' + 'ef'.repeat(32))
+    expect(h.revalidatePath.mock.calls).toEqual([[`/tx/${HASH}`], [`/tx/0x${'ef'.repeat(32)}`]])
+    vi.advanceTimersByTime(60_000)
+    expect((await get()).body).toEqual({ pending: false })
+    expect(h.revalidatePath).toHaveBeenCalledTimes(3)
   })
 
   it('a malformed hash is 400 and a limited client 429, before any lookup', async () => {
