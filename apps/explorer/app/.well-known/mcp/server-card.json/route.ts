@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { site } from '@/lib/site-identity'
 
 // MCP Server Card (SEP-1649) for the MCP server that serves this explorer's data.
 // The server runs at altscan.io/mcp and covers both chains, so this is the same
@@ -19,6 +20,8 @@ const SERVER_CARD = {
 }
 
 export async function GET() {
+  // altscan.io's MCP server reads the hosted explorers, not a self-hosted copy's data.
+  if (!site.hostedNetwork) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   return NextResponse.json(SERVER_CARD, {
     headers: {
       'Access-Control-Allow-Origin': '*',

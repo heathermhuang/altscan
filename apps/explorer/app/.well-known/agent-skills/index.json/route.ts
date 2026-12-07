@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createHash } from 'node:crypto'
 import { chainConfig } from '@/lib/chain'
+import { site } from '@/lib/site-identity'
 import { skillBody, skillDescription } from '../api-usage/SKILL.md/route'
 
 // Agent Skills Discovery index, v0.2.0 —
@@ -22,8 +23,8 @@ export async function GET() {
   const index = {
     $schema: SKILLS_INDEX_SCHEMA,
     publisher: {
-      name: 'Measurable Data Token (MDT)',
-      url: 'https://mdt.io',
+      name: site.maintainer?.name ?? chainConfig.brandName,
+      url: site.maintainer?.url ?? BASE,
     },
     skills: [
       {

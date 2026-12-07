@@ -55,6 +55,8 @@ export function NetworkSwitcher({ direction = 'down' }: { direction?: 'down' | '
   const currentKey = chainConfig.key
 
   const current = NETWORKS.find(n => n.id === currentKey)!
+  // A self-hosted copy with no PEER_EXPLORER_URL has no other network to switch to.
+  if (!PEER_URL) return null
   const chevronOpen = direction === 'up' ? !open : open
 
   return (

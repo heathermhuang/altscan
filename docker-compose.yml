@@ -91,6 +91,14 @@ services:
         # Optional, off when empty. Also passed at run time below.
         GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
         BINANCE_REF_CODE: ${BINANCE_REF_CODE:-}
+        # Build-time: your explorer's name, domain and maintainer (docs/SELF_HOSTING.md). Unset, it is
+        # "<Chain> Explorer" on localhost:3000 with no maintainer named, never bnbscan.com or ethscan.io.
+        SITE_IDENTITY: ${SITE_IDENTITY:-self}
+        SITE_NAME: ${SITE_NAME:-}
+        SITE_DOMAIN: ${SITE_DOMAIN:-}
+        SITE_MAINTAINER: ${SITE_MAINTAINER:-}
+        SITE_MAINTAINER_URL: ${SITE_MAINTAINER_URL:-}
+        PEER_EXPLORER_URL: ${PEER_EXPLORER_URL:-}
     restart: unless-stopped
     depends_on:
       postgres:

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { NetworkSwitcher } from './NetworkSwitcher'
 import { chainConfig } from '@/lib/chain'
+import { site } from '@/lib/site-identity'
 import { AdReserve } from '@/components/ads/AdReserve'
 import { getSetting } from '@/lib/settings'
 import { resolveFooterText, resolveLinks } from '@/lib/settings-defaults'
@@ -35,7 +36,7 @@ export async function Footer() {
     getSetting('links'),
     getSetting('footer'),
   ])
-  const quickLinks = resolveLinks(linksOverride)
+  const quickLinks = resolveLinks(linksOverride, site.hostedNetwork)
   const { tagline, notAffiliatedWith } = resolveFooterText(footerOverride, chainConfig)
 
   return (
@@ -50,7 +51,7 @@ export async function Footer() {
         />
       </div>
 
-      {/* MDT attribution bar */}
+      {/* Attribution bar: the maintainer (site.maintainer), Altscan, and the sister explorer */}
       <div className="border-b border-hair">
         <div className="ft-in">
           <div className="flex items-center gap-3">
@@ -61,15 +62,23 @@ export async function Footer() {
             </div>
           </div>
           <div className="md:text-right">
-            <p className="k text-[11px] mb-0.5">Maintained by</p>
-            <a
-              href="https://mdt.io"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ft-a"
-            >
-              Measurable Data Token (MDT)
-            </a>
+            {site.maintainer && (
+              <>
+                <p className="k text-[11px] mb-0.5">Maintained by</p>
+                {site.maintainer.url ? (
+                  <a
+                    href={site.maintainer.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ft-a"
+                  >
+                    {site.maintainer.name}
+                  </a>
+                ) : (
+                  <p className="ft-a">{site.maintainer.name}</p>
+                )}
+              </>
+            )}
             <a
               href="https://altscan.io"
               target="_blank"

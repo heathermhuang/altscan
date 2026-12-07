@@ -23,8 +23,12 @@ export const DEFAULT_QUICK_LINKS: LinksSettings['quickLinks'] = [
   { label: 'GitHub', href: 'https://github.com/heathermhuang/altscan' },
 ]
 
-export function resolveLinks(override: LinksSettings | null): LinksSettings['quickLinks'] {
-  return override?.quickLinks?.length ? override.quickLinks : DEFAULT_QUICK_LINKS
+/** The default links that point into the hosted network, which a self-hosted copy does not run. */
+const HOSTED_NETWORK_LINKS = new Set(['https://status.altscan.io', 'https://altscan.io/changelog'])
+
+export function resolveLinks(override: LinksSettings | null, hostedNetwork = true): LinksSettings['quickLinks'] {
+  if (override?.quickLinks?.length) return override.quickLinks
+  return hostedNetwork ? DEFAULT_QUICK_LINKS : DEFAULT_QUICK_LINKS.filter((l) => !HOSTED_NETWORK_LINKS.has(l.href))
 }
 
 export function resolveFooterText(

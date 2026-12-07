@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { chainConfig } from '@/lib/chain'
+import { site } from '@/lib/site-identity'
 import { WATCH_MAX_ADDRESSES } from '@/lib/watch-addresses'
 
 // llms.txt (https://llmstxt.org/) — a site map for AI agents. Points at the
@@ -13,8 +14,8 @@ export async function GET() {
 
   const body = `# ${chainConfig.brandDomain}
 
-> ${chainConfig.brandDomain} is an open, independent ${chainConfig.name} block explorer
-> maintained by Measurable Data Token (MDT). Live blocks, transactions, tokens,
+> ${chainConfig.brandDomain} is an open, independent ${chainConfig.name} block explorer${site.maintainer ? `
+> maintained by ${site.maintainer.name}` : ''}. Live blocks, transactions, tokens,
 > DEX trades, gas prices, whale tracking, and a free public REST API.
 
 Recent chain state is kept on a rolling multi-day window; older transactions and
@@ -48,8 +49,8 @@ ${chainConfig.features.hasWalletWatch ? `- [Wallet watch](${BASE}/api-docs): a w
 
 ## Related
 
-- Sister explorer: ${chainConfig.peerUrl}
-- Platform: [Altscan](https://altscan.io) — the open-source engine behind this site (AGPL-3.0)
+${chainConfig.peerUrl ? `- Sister explorer: ${chainConfig.peerUrl}
+` : ''}- Platform: [Altscan](https://altscan.io) — the open-source engine behind this site (AGPL-3.0)
 `
 
   return new NextResponse(body, {
