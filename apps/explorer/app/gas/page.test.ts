@@ -59,11 +59,12 @@ describe('/gas tiers', () => {
     expect(t).not.toContain('Not enough recent transactions.')
   })
 
-  it('does not claim to update every block: tiles and page refresh every 45 seconds', async () => {
+  it('says it updates live (components/gas/LiveGas.tsx polls /api/gas), and does not claim every block', async () => {
     h.tiers.mockResolvedValue(BNB)
     const t = await text()
     expect(t).not.toMatch(/updated every block/i)
-    expect(t).toMatch(/gas prices, refreshed every 45 seconds/)
+    expect(t).not.toMatch(/refreshed every 45 seconds/)
+    expect(t).toMatch(/gas prices, updated live as blocks are indexed/)
   })
 
   it('the headline card is still the node\'s reading', async () => {
