@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { SearchBar } from './SearchBar'
 import { NetworkSwitcher } from './NetworkSwitcher'
 import { chainConfig } from '@/lib/chain-client'
+import { site } from '@/lib/site-identity'
 
 // One list for the desktop nav and the mobile menu (the mobile menu groups it by `group`).
 // `more` links sit behind the desktop nav's More disclosure. `glyph` is decoration only: the same
@@ -202,9 +203,11 @@ export function Header() {
             </span>
             <div className="leading-tight">
               <span className="brand-n">{chainConfig.brandDomain}</span>
-              <span className="brand-t">
-                by Measurable Data Token
-              </span>
+              {site.maintainer && (
+                <span className="brand-t">
+                  by {site.maintainer.name.replace(/\s*\(.*\)$/, '')}
+                </span>
+              )}
             </div>
           </Link>
 

@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og'
 import { chainConfig } from '@/lib/chain'
+import { site } from '@/lib/site-identity'
 
 export const alt = `${chainConfig.brandDomain} — ${chainConfig.tagline}`
 export const size = { width: 1200, height: 630 }
@@ -66,16 +67,18 @@ export default function OGImage() {
         {chainConfig.tagline}
       </div>
 
-      {/* MDT attribution */}
-      <div
-        style={{
-          fontSize: 18,
-          color: accentColor,
-          opacity: 0.8,
-        }}
-      >
-        Maintained by Measurable Data Token (MDT)
-      </div>
+      {/* Maintainer attribution (site.maintainer); none on a self-hosted copy that names no one */}
+      {site.maintainer && (
+        <div
+          style={{
+            fontSize: 18,
+            color: accentColor,
+            opacity: 0.8,
+          }}
+        >
+          {`Maintained by ${site.maintainer.name}`}
+        </div>
+      )}
     </div>,
     { ...size }
   )

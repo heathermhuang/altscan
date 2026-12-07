@@ -26,6 +26,15 @@ describe('settings-defaults', () => {
     expect(resolveLinks({ quickLinks: links })).toEqual(links)
   })
 
+  it('drops the hosted network\'s status and changelog links on a self-hosted copy, keeping overrides', () => {
+    const links = resolveLinks(null, false).map((l) => l.href)
+    expect(links).not.toContain('https://status.altscan.io')
+    expect(links).not.toContain('https://altscan.io/changelog')
+    expect(links).toContain('https://github.com/heathermhuang/altscan')
+    const own = [{ label: 'Status', href: 'https://status.example.com' }]
+    expect(resolveLinks({ quickLinks: own }, false)).toEqual(own)
+  })
+
   it('links the public changelog by default', () => {
     expect(DEFAULT_QUICK_LINKS).toContainEqual({ label: 'Changelog', href: 'https://altscan.io/changelog' })
   })

@@ -7,6 +7,7 @@ import { Header } from '@/components/layout/Header'
 import { Footer } from '@/components/layout/Footer'
 import { WebMcpProvider } from '@/components/agent/WebMcpProvider'
 import { chainConfig } from '@/lib/chain'
+import { brandBy, maintainedBy, site } from '@/lib/site-identity'
 import { gaMeasurementId } from '@/lib/analytics'
 import { agentSearchMeta } from '@/lib/agent-search'
 
@@ -34,18 +35,18 @@ export const metadata: Metadata = {
     default: `${chainConfig.brandDomain} — ${chainConfig.tagline}`,
     template: `%s — ${chainConfig.brandDomain}`,
   },
-  description: `${chainConfig.brandDomain} is an alternative ${chainConfig.name} block explorer maintained by Measurable Data Token (MDT). Explore blocks, transactions, tokens, DEX trades, and more.`,
+  description: `${chainConfig.brandDomain} is an alternative ${chainConfig.name} block explorer${maintainedBy(site)}. Explore blocks, transactions, tokens, DEX trades, and more.`,
   openGraph: {
     title: `${chainConfig.brandDomain} — ${chainConfig.tagline}`,
-    description: `An open, independent ${chainConfig.name} explorer maintained by Measurable Data Token (MDT).`,
-    siteName: `${chainConfig.brandDomain} by MDT`,
+    description: `An open, independent ${chainConfig.name} explorer${maintainedBy(site)}.`,
+    siteName: brandBy(chainConfig.brandDomain, site),
     type: 'website',
     url: `https://${chainConfig.domain}`,
   },
   twitter: {
     card: 'summary_large_image',
     title: `${chainConfig.brandDomain} — ${chainConfig.tagline}`,
-    description: `An open, independent ${chainConfig.name} explorer maintained by Measurable Data Token (MDT).`,
+    description: `An open, independent ${chainConfig.name} explorer${maintainedBy(site)}.`,
   },
   alternates: {
     canonical: '/',

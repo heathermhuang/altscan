@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db, schema } from '@/lib/db'
 import { chainConfig } from '@/lib/chain'
+import { maintainedBy, site } from '@/lib/site-identity'
 import { CHAINS } from '@altscan/chain-config'
 import { formatNativeToken, formatGwei, formatNumber, safeBigInt } from '@/lib/format'
 import { isHexHash } from '@/lib/hex'
@@ -27,7 +28,7 @@ function homepageMarkdown(): string {
   return [
     `# ${c.brandDomain} — ${c.tagline}`,
     '',
-    `${c.brandDomain} is an open, independent ${c.name} block explorer maintained by Measurable Data Token (MDT).`,
+    `${c.brandDomain} is an open, independent ${c.name} block explorer${maintainedBy(site)}.`,
     '',
     '## What you can do here',
     '',
@@ -57,17 +58,27 @@ function aboutMarkdown(): string {
   return [
     `# About ${c.brandDomain}`,
     '',
-    `${c.brandDomain} is an independent ${c.name} block explorer maintained by Measurable Data Token (MDT). It indexes blocks, transactions, logs, token transfers, and DEX trades directly from a ${c.name} full node and exposes them through a web UI and a public REST API.`,
+    `${c.brandDomain} is an independent ${c.name} block explorer${maintainedBy(site)}. It indexes blocks, transactions, logs, token transfers, and DEX trades directly from a ${c.name} full node and exposes them through a web UI and a public REST API.`,
     '',
-    '## Operated by',
-    '',
-    '- Measurable Data Token (MDT) — https://mdt.io',
-    '- Source/brand: https://github.com/nicemdt',
-    '',
-    '## Sister site',
-    '',
-    `- ${Object.values(CHAINS).find((p) => `https://${p.domain}` === c.peerUrl)?.name ?? 'Sister'} explorer: ${c.peerUrl}`,
-    '',
+    ...(site.selfHosted
+      ? (site.maintainer
+        ? ['## Operated by', '', `- ${site.maintainer.name}${site.maintainer.url ? ` — ${site.maintainer.url}` : ''}`, '']
+        : [])
+      : [
+        '## Operated by',
+        '',
+        '- Measurable Data Token (MDT) — https://mdt.io',
+        '- Source/brand: https://github.com/nicemdt',
+        '',
+      ]),
+    ...(c.peerUrl
+      ? [
+        '## Sister site',
+        '',
+        `- ${Object.values(CHAINS).find((p) => `https://${p.domain}` === c.peerUrl)?.name ?? 'Sister'} explorer: ${c.peerUrl}`,
+        '',
+      ]
+      : []),
     '## Data retention',
     '',
     'Recent chain state is retained in the explorer database; older blocks are pruned on a rolling window to keep query latency low. For full historical data, use a node RPC directly.',

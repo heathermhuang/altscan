@@ -8,6 +8,7 @@ import { BlockTape } from '@/components/home/BlockTape'
 import { SearchBar } from '@/components/layout/SearchBar'
 import { AutoRefresh } from '@/components/ui/AutoRefresh'
 import { chainConfig } from '@/lib/chain'
+import { brandBy, maintainedBy, site } from '@/lib/site-identity'
 import { AdReserve } from '@/components/ads/AdReserve'
 import { swallow, swallowed } from '@/lib/observability'
 import { fetchNativeQuote, type NativeQuote } from '@/lib/native-price'
@@ -25,8 +26,8 @@ const jsonLd = {
       '@type': 'WebSite',
       '@id': `https://${chainConfig.domain}/#website`,
       url: `https://${chainConfig.domain}`,
-      name: `${chainConfig.brandDomain} by MDT`,
-      description: `An open, independent ${chainConfig.name} block explorer maintained by Measurable Data Token (MDT).`,
+      name: brandBy(chainConfig.brandDomain, site),
+      description: `An open, independent ${chainConfig.name} block explorer${maintainedBy(site)}.`,
       potentialAction: {
         '@type': 'SearchAction',
         target: {
@@ -36,7 +37,8 @@ const jsonLd = {
         'query-input': 'required name=search_term_string',
       },
     },
-    {
+    // The hosted sites' publisher. A self-hosted copy is not MDT and does not claim these profiles.
+    ...(site.selfHosted ? [] : [{
       '@type': 'Organization',
       '@id': `https://${chainConfig.domain}/#organization`,
       name: 'Measurable Data Token (MDT)',
@@ -48,7 +50,7 @@ const jsonLd = {
         'https://bnbscan.com',
         'https://ethscan.io',
       ],
-    },
+    }]),
   ],
 }
 
@@ -213,16 +215,26 @@ export default async function HomePage() {
           Read {chainConfig.name},{' '}<span className="whitespace-nowrap">block by block.</span>
         </h1>
         <p className="hero-p">
-          Maintained by{' '}
-          <a
-            href="https://mdt.io"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="lk-u font-medium"
-          >
-            Measurable Data Token (MDT)
-          </a>
-          {' '}— open, independent, and community-driven.
+          {site.maintainer ? (
+            <>
+              Maintained by{' '}
+              {site.maintainer.url ? (
+                <a
+                  href={site.maintainer.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="lk-u font-medium"
+                >
+                  {site.maintainer.name}
+                </a>
+              ) : (
+                site.maintainer.name
+              )}
+              {' '}— open, independent, and community-driven.
+            </>
+          ) : (
+            'Open, independent, and community-driven.'
+          )}
         </p>
         <div className="mt-7 max-w-[720px]">
           <SearchBar size="lg" />
@@ -283,7 +295,7 @@ export default async function HomePage() {
           <div className="text-sm text-ink2 space-y-3">
             <p>
               {chainConfig.brandDomain} is an open, independent {chainConfig.name} block
-              explorer maintained by Measurable Data Token (MDT). It tracks blocks and
+              explorer{maintainedBy(site)}. It tracks blocks and
               transactions in real time and offers a{' '}
               <Link href="/token" className="lk-u">token directory</Link>,{' '}
               <Link href="/dex" className="lk-u">DEX trade tracker</Link>,{' '}
@@ -292,15 +304,22 @@ export default async function HomePage() {
               <Link href="/api-docs" className="lk-u">REST API</Link>
               {' '}— no account required.
             </p>
-            <p>
-              The same open-source engine,{' '}
-              <a href="https://altscan.io" className="lk-u">Altscan</a>,
-              powers our sister explorer at{' '}
-              <a href={chainConfig.peerUrl} className="lk-u">
-                {chainConfig.peerUrl.replace('https://', '')}
-              </a>
-              . Read more <Link href="/about" className="lk-u">about the project</Link>.
-            </p>
+            {chainConfig.peerUrl ? (
+              <p>
+                The same open-source engine,{' '}
+                <a href="https://altscan.io" className="lk-u">Altscan</a>,
+                powers our sister explorer at{' '}
+                <a href={chainConfig.peerUrl} className="lk-u">
+                  {chainConfig.peerUrl.replace('https://', '')}
+                </a>
+                . Read more <Link href="/about" className="lk-u">about the project</Link>.
+              </p>
+            ) : (
+              <p>
+                It runs on <a href="https://altscan.io" className="lk-u">Altscan</a>, an open-source explorer
+                engine. Read more <Link href="/about" className="lk-u">about the project</Link>.
+              </p>
+            )}
           </div>
         </section>
       </div>

@@ -30,6 +30,22 @@ ARG BINANCE_REF_CODE=
 ENV GA_MEASUREMENT_ID=${GA_MEASUREMENT_ID}
 ENV BINANCE_REF_CODE=${BINANCE_REF_CODE}
 
+# Site identity (docs/SELF_HOSTING.md): an image built here is a self-hosted copy, so it does not
+# present itself as bnbscan.com or ethscan.io. Next inlines NEXT_PUBLIC_* at build time, so a change
+# needs a rebuild.
+ARG SITE_IDENTITY=self
+ARG SITE_NAME=
+ARG SITE_DOMAIN=
+ARG SITE_MAINTAINER=
+ARG SITE_MAINTAINER_URL=
+ARG PEER_EXPLORER_URL=
+ENV NEXT_PUBLIC_SITE_IDENTITY=${SITE_IDENTITY}
+ENV NEXT_PUBLIC_SITE_NAME=${SITE_NAME}
+ENV NEXT_PUBLIC_SITE_DOMAIN=${SITE_DOMAIN}
+ENV NEXT_PUBLIC_SITE_MAINTAINER=${SITE_MAINTAINER}
+ENV NEXT_PUBLIC_SITE_MAINTAINER_URL=${SITE_MAINTAINER_URL}
+ENV NEXT_PUBLIC_PEER_EXPLORER_URL=${PEER_EXPLORER_URL}
+
 # Next prerenders the ISR pages during build. getDb() throws when NODE_ENV=production
 # and the chain's DB env var is unset, so both are set to a syntactically valid
 # placeholder. The database does NOT need to be reachable — pages that fail to query

@@ -230,12 +230,30 @@ they must reach the build as well as the running server. With Docker, set them i
 and rebuild (`docker compose up -d --build`); the stack passes them to both. On Render,
 service environment variables cover both.
 
-Two more things carry the hosted sites' identity and are set per chain in
-[`packages/chain-config/src/index.ts`](../packages/chain-config/src/index.ts):
+### Your explorer's name and domain
 
-- **`domain`** — used for canonical URLs, the sitemap, `robots.txt`, structured data, and
-  the API's allowed CORS origin.
-- **`peerUrl`** — where the network switcher sends visitors for the other chain.
+The Docker stack and `deploy/render/blueprint.yaml` set **`SITE_IDENTITY=self`**, so your
+explorer does not present itself as bnbscan.com or ethscan.io. It drops their name, their
+maintainer (MDT), their `security.txt`, the link to the sister explorer, and the links to
+the hosted status page, changelog and MCP server. "Powered by Altscan" stays. Without
+`SITE_IDENTITY=self`, a build is the hosted site, whatever else you set.
+
+These describe your site. Like `CHAIN`, they are read at build time, so rebuild after a change.
+With Docker, set them in `.env` under the names below. Outside Docker, prefix each with
+`NEXT_PUBLIC_` (`NEXT_PUBLIC_SITE_IDENTITY=self`, `NEXT_PUBLIC_SITE_NAME`, …), as the Render
+blueprint does:
+
+- **`SITE_NAME`** — the name in the header, titles and metadata. Default: `BNB Chain Explorer`
+  or `Ethereum Explorer`.
+- **`SITE_DOMAIN`** — your public hostname, e.g. `explorer.example.com`. It is used for
+  canonical URLs, the sitemap, `robots.txt`, structured data, and the API's allowed CORS
+  origin. Default: `localhost:3000`, so set it before you go public.
+- **`SITE_MAINTAINER`** and **`SITE_MAINTAINER_URL`** — who runs the site, shown as
+  "Maintained by". Default: no one is named.
+- **`PEER_EXPLORER_URL`** — your explorer for the other chain, if you run one. It turns on
+  the network switcher. Default: no switcher.
+
+Your site serves no `security.txt`. Add your own at the proxy if you want one.
 
 The status page (`apps/status`) monitors bnbscan.com and ethscan.io; its targets are set
 in `apps/status/src/server.ts`.

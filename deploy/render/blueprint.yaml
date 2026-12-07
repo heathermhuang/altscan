@@ -36,6 +36,11 @@ services:
         value: bnb
       - key: NEXT_PUBLIC_CHAIN
         value: bnb
+      # Your explorer's identity (docs/SELF_HOSTING.md). Without it the build presents itself as
+      # bnbscan.com / ethscan.io. Add NEXT_PUBLIC_SITE_NAME, NEXT_PUBLIC_SITE_DOMAIN and
+      # NEXT_PUBLIC_SITE_MAINTAINER as needed.
+      - key: NEXT_PUBLIC_SITE_IDENTITY
+        value: self
       # For CHAIN=eth, rename this key to ETH_DATABASE_URL — getChainConfig() selects
       # the database env var by chain and will not find DATABASE_URL on an eth build.
       - key: DATABASE_URL
