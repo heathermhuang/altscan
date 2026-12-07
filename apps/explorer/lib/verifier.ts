@@ -1,6 +1,7 @@
 import axios from 'axios'
 import type { ChainConfig } from '@altscan/chain-config'
 import { swallow } from '@/lib/observability'
+import { isHexAddress } from '@/lib/hex'
 
 const SOURCIFY_BASE = 'https://sourcify.dev/server'
 
@@ -29,6 +30,9 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
   /** Sourcify's compiler version for the verified contract; null when it reports none. */
   compilerVersion?: string | null
 }> {
+  // The address goes into the request path, so nothing but an address reaches it, whatever a
+  // future caller forgot to check: `../` would walk to another endpoint on sourcify.dev.
+  if (!isHexAddress(address) || !Number.isSafeInteger(chainId)) return { verified: false }
   try {
     const response = await axios.get(`${SOURCIFY_BASE}/v2/contract/${chainId}/${address}`, {
       params: { fields: 'compilation' },

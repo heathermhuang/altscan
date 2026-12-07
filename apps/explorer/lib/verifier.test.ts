@@ -92,6 +92,14 @@ describe('checkSourcify', () => {
     expect([301, 400, 429, 500, 503].some(validateStatus)).toBe(false)
     err.mockRestore()
   })
+
+  it('never puts anything but an address and an integer chain id into the Sourcify URL', async () => {
+    for (const bad of ['../../health', `${ETH_USDT}/../x`, `${ETH_USDT}?a=1`, '0x123', '']) {
+      await expect(checkSourcify(bad, 1)).resolves.toEqual({ verified: false })
+    }
+    await expect(checkSourcify(ETH_USDT, 1.5)).resolves.toEqual({ verified: false })
+    expect(get).not.toHaveBeenCalled()
+  })
 })
 
 describe('triggerSourcifyVerification', () => {
