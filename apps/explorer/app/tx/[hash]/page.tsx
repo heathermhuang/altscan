@@ -20,6 +20,7 @@ import { fetchTxFromRpc, fetchBlockFromRpc, type RpcTx } from '@/lib/rpc-fallbac
 import { fetchChainTip } from '@/lib/chain-tip'
 import { LiveConfirmations } from '@/components/tx/LiveConfirmations'
 import { LiveAge } from '@/components/tx/LiveAge'
+import { PendingWatch } from '@/components/tx/PendingWatch'
 import { computeGasBreakdown } from '@/lib/gas-breakdown'
 import { resolveTxViewKind, txOutcome, mayShowCalldataTransfer, atCurrentPrice, needsInputRefetch, resolveStoredInput, CALLDATA_TRANSFER_LABEL, TRUNCATED_INPUT_NOTE, TX_OUTCOME_LABEL } from '@/lib/tx-view'
 import { getTxBody, fetchTxInputFromRpc, type CachedLog } from '@/lib/body-cache'
@@ -456,7 +457,7 @@ export default async function TxDetailPage({
           Sent by <AddressLink address={tx.fromAddress} />.{' '}
           {pending ? (
             // No receipt: the outcome, the fee and the gas are all unknown, so none is claimed.
-            <><span className="font-semibold text-ink">Pending</span>, with no receipt yet.</>
+            <><span className="font-semibold text-ink">Pending</span>, with no receipt yet.<PendingWatch hash={hash} /></>
           ) : (
             <>
               <span className="font-semibold text-ink">{outcome === 'success' ? 'Succeeded' : 'Failed'}</span>{' '}
