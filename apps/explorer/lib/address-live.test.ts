@@ -29,7 +29,9 @@ vi.mock('@/lib/native-price', () => ({ fetchNativeUsd: async () => 600 }))
 vi.mock('@/lib/observability', () => ({ swallow: () => {} }))
 
 import { addressBalanceView, addressTxView, liveAddressNow } from './address-live'
-import { mergeLiveAddress, type LiveAddress } from '@/app/address/[address]/LiveAddress'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { IndexedSummary, mergeLiveAddress, newerIndexed, type LiveAddress } from '@/app/address/[address]/LiveAddress'
 
 const ME = '0x' + '7'.repeat(40)
 const OTHER = '0x' + '2'.repeat(40)
@@ -125,5 +127,34 @@ describe('liveAddressNow', () => {
     // Another address is its own read.
     await liveAddressNow('0x' + '6'.repeat(40))
     expect(h.calls).toEqual({ balance: 2, rows: 2 })
+  })
+})
+
+describe('newerIndexed', () => {
+  const v = (hash: string, block: number) => addressTxView(ME, tx({ hash, blockNumber: block }))
+  const page = [{ hash: '0xB', blockNumber: '20' }, { hash: '0xc', blockNumber: '19' }]
+
+  it('keeps the indexed rows in a later block than the whole page, newest first', () => {
+    expect(newerIndexed(page, [v('0xe', 22), v('0xd', 21), v('0xb', 20), v('0xa', 18)]).map(t => t.hash)).toEqual(['0xe', '0xd'])
+  })
+
+  it('never repeats a row the page has, whatever its case', () => {
+    expect(newerIndexed([{ hash: '0xD', blockNumber: '20' }], [v('0xd', 21)])).toEqual([])
+  })
+
+  it('adds nothing before the first poll, to an empty page, or past a malformed block', () => {
+    expect(newerIndexed(page, null)).toEqual([])
+    expect(newerIndexed([], [v('0xe', 22)])).toEqual([])
+    expect(newerIndexed([{ hash: '0xb', blockNumber: 'x' }], [v('0xe', 22)])).toEqual([])
+  })
+})
+
+describe('IndexedSummary', () => {
+  const html = (over: Record<string, unknown>) => renderToStaticMarkup(createElement(IndexedSummary, { tx: addressTxView(ME, tx(over)) }))
+
+  it('says which way the tx went and links the other side', () => {
+    expect(html({})).toMatch(new RegExp(`^Received from <a [^>]*href="/address/${OTHER}"`))
+    expect(html({ fromAddress: ME, toAddress: OTHER })).toMatch(/^Sent to <a /)
+    expect(html({ fromAddress: ME, toAddress: null })).toBe('Contract creation')
   })
 })

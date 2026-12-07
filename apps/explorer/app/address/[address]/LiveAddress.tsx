@@ -76,6 +76,29 @@ export function LiveBalance({ part, className }: { part: 'holds' | 'full' | 'usd
   return b.usd ? <dd className={className}>{b.usd}</dd> : null
 }
 
+/** The newest indexed transactions as last polled: null before the first answer, or outside a provider. */
+export function useLiveTxs(): AddressTxView[] | null {
+  return useContext(Live)?.txs ?? null
+}
+
+/**
+ * Indexed transactions in a later block than every row of a provider's history page, and not on it: what that
+ * page (TxnsLazy.tsx) has not caught up to since it loaded. Newest first, as `indexed` is.
+ */
+export function newerIndexed(history: readonly { hash: string; blockNumber: string | number }[], indexed: readonly AddressTxView[] | null): AddressTxView[] {
+  if (!indexed || history.length === 0) return []
+  // A malformed block makes `top` NaN, and nothing compares greater: no rows rather than wrong ones.
+  const top = history.reduce((m, r) => Math.max(m, Number(r.blockNumber)), 0)
+  const seen = new Set(history.map(r => r.hash.toLowerCase()))
+  return indexed.filter(t => t.block > top && !seen.has(t.hash.toLowerCase()))
+}
+
+/** An indexed transaction in the provider view's Summary column: which way it went, the other side linked. */
+export function IndexedSummary({ tx }: { tx: AddressTxView }) {
+  if (!tx.other) return <>Contract creation</>
+  return <>{tx.out ? 'Sent to ' : 'Received from '}<ListAddressLink a={tx.other} /></>
+}
+
 /**
  * The Transactions tab from the local index: the ledger and the table, newest first. `live` (page 1) follows the
  * provider's newest rows; otherwise the page's `initial` rows hold still.
