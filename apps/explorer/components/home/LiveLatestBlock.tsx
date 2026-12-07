@@ -7,7 +7,7 @@ import { timeAgo } from '@/lib/time-ago'
  * The homepage's Latest Block card, live: it follows the newest block the live tape shows
  * (lib/live-latest.ts), so the card and the tape's "latest #N" agree, and its "Xs ago" ticks.
  * `block` ([number, unix seconds]) and `ago` are the cached page's, so the first render matches
- * the HTML; once the tape publishes, the card follows it alone. Same markup as the page's StatCard.
+ * the HTML; once the tape publishes, the card follows it alone. Same markup as the other homepage stat cards.
  */
 export function LiveLatestBlock({ block, ago }: { block: [number, number] | null; ago: string | null }) {
   const live = useSyncExternalStore(subscribeLiveLatest, getLiveLatest, () => null)
