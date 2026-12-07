@@ -29,6 +29,17 @@ describe('live last-transaction time', () => {
   })
 })
 
+describe('live native price', () => {
+  it('takes a quote fetched later than the one held and drops an earlier one', async () => {
+    const { getLiveQuote, publishLiveQuote } = await import('@/lib/live-latest')
+    publishLiveQuote({ price: 600, change24h: 1, at: 2000 })
+    publishLiveQuote({ price: 590, change24h: 0.5, at: 1000 }) // another instance's older fetch
+    expect(getLiveQuote()?.price).toBe(600)
+    publishLiveQuote({ price: 605, change24h: 1.2, at: 3000 })
+    expect(getLiveQuote()?.price).toBe(605)
+  })
+})
+
 describe('live 24h transaction count', () => {
   it('takes a count for the same or a newer block and drops one for an older block', async () => {
     const { getLiveTx24h, publishLiveTx24h, subscribeLiveLatest } = await import('@/lib/live-latest')
