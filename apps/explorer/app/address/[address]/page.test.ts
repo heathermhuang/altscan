@@ -85,7 +85,7 @@ describe('address page, Transactions tab', () => {
       { hash: '0x' + 'c'.repeat(64), timestamp: new Date(), value: '1500000000000000000', fromAddress: OTHER, toAddress: ME, blockNumber: 101, txIndex: 0 },
       { hash: '0x' + 'd'.repeat(64), timestamp: new Date(), value: '0', fromAddress: ME, toAddress: null, blockNumber: 100, txIndex: 4 },
     ])
-    const cells = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(c => c[1].replace(/<[^>]+>/g, '')))
+    const cells = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(c => c[1].split(/<[^>]*>/).join('')))
       .filter(r => r.length === 4)
     expect(cells.map(r => [r[0], r[2], r[3]])).toEqual([
       ['0xcccccc…ccccc', `IN ${shortenAddress(OTHER)}`, '1.5 BNB'],
