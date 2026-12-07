@@ -16,16 +16,20 @@ function useGasView(initial: GasView): GasView {
 export function GasPoller() {
   useEffect(() => {
     let stopped = false
+    let polling = false
     let timer: number | undefined
     const poll = async () => {
       timer = undefined
-      if (stopped || document.hidden) return
+      // One request at a time: a tab hidden and shown again mid-request must not start a second loop.
+      if (stopped || polling || document.hidden) return
+      polling = true
       try {
         const res = await fetch('/api/gas', { cache: 'no-store' })
         if (res.ok && !stopped) publishLiveGas(await res.json())
       } catch {
         // Offline or a deploy swap: the page holds what it has and the next poll tries again.
       }
+      polling = false
       if (!stopped && !document.hidden) timer = window.setTimeout(poll, GAS_POLL_MS)
     }
     const onVisible = () => { if (!document.hidden && timer === undefined) void poll() }
