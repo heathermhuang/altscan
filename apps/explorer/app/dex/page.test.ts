@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { shortenAddress } from '@/lib/address-display'
 import { WELL_KNOWN } from '@/lib/lookalike'
+import { isValidElement, type ReactElement, type ReactNode } from 'react'
 
 // /dex prints each swap's two legs as "amount SYMBOL". A symbol is typed by whoever deployed the token, and one that
 // reads as a URL or handle (lib/link-in-name) is an advert, so that leg names the token by its short address. The
@@ -136,5 +137,40 @@ describe('/dex swap legs: lookalikes', () => {
     h.symbols = { [A]: 'ZZZ', [wbnb]: 'WBNB' }
     h.tokenOut = wbnb   // the stubbed trade swaps into the real WBNB
     expect(badges(await render())).toEqual([null, null])
+  })
+})
+
+// Page 1 is live (components/dex/LiveDexTrades.tsx, polling /api/dex); a later page is history, and an empty or failed
+// read has nothing to move forward from.
+describe('/dex live page 1', () => {
+  const page = async (p?: string) => {
+    vi.resetModules()
+    const [{ default: DexPage }, { LiveDexTrades }, { DexTradesView }] = await Promise.all([
+      import('./page'), import('@/components/dex/LiveDexTrades'), import('@/components/dex/DexTradesView'),
+    ])
+    return { tree: await DexPage({ searchParams: Promise.resolve(p ? { page: p } : {}) }), LiveDexTrades, DexTradesView }
+  }
+  const find = (node: ReactNode, type: unknown): ReactElement<Record<string, unknown>> | null => {
+    if (Array.isArray(node)) { for (const n of node) { const f = find(n, type); if (f) return f } return null }
+    if (!isValidElement<Record<string, unknown>>(node)) return null
+    if (node.type === type) return node
+    return find(node.props.children as ReactNode, type)
+  }
+
+  it('page 1 starts the live list from the cached trades, keyed on their newest block', async () => {
+    const { tree, LiveDexTrades } = await page()
+    const initial = find(tree, LiveDexTrades)?.props.initial as { n: number; rows: unknown[]; strip: unknown }
+    expect(initial.n).toBe(100)
+    expect(initial.rows).toHaveLength(1)
+    expect(initial.strip).not.toBeNull()
+  })
+
+  it('a later page, or a page with no trades, stays put', async () => {
+    const later = await page('2')
+    expect(find(later.tree, later.LiveDexTrades)).toBeNull()
+    expect(find(later.tree, later.DexTradesView)).not.toBeNull()
+    h.empty = true
+    const none = await page()
+    expect(find(none.tree, none.LiveDexTrades)).toBeNull()
   })
 })
