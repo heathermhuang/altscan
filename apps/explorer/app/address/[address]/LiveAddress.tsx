@@ -64,15 +64,16 @@ export function LiveAddressProvider({ addr, initial, children }: { addr: string;
 
 /**
  * One piece of the balance: `holds` and `full` with the currency, `usdCompact` as " ($1.2K)" (nothing
- * under ten cents), `usd` bare. `full` reads "Unavailable" when the balance was never read.
+ * under ten cents). `full` reads "Unavailable" when the balance was never read. `usd` is a whole `<dd>`
+ * (`className`), drawn only while there is a USD figure: the first render may have none and a later poll one.
  */
-export function LiveBalance({ part }: { part: 'holds' | 'full' | 'usd' | 'usdCompact' }) {
+export function LiveBalance({ part, className }: { part: 'holds' | 'full' | 'usd' | 'usdCompact'; className?: string }) {
   const b = useContext(Live)?.balance ?? null
   if (part === 'full') return <>{b ? `${b.full} ${chainConfig.currency}` : 'Unavailable'}</>
   if (!b) return null
   if (part === 'holds') return <>{b.holds} {chainConfig.currency}</>
   if (part === 'usdCompact') return <>{b.usdCompact ? ` (${b.usdCompact})` : ''}</>
-  return <>{b.usd ?? ''}</>
+  return b.usd ? <dd className={className}>{b.usd}</dd> : null
 }
 
 /**

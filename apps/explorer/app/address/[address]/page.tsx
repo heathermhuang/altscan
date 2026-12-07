@@ -315,7 +315,7 @@ export default async function AddressPage({
           wide
           label={`${chainConfig.currency} Balance`}
           value={<LiveBalance part="full" />}
-          sub={balanceView?.usd ? <LiveBalance part="usd" /> : undefined}
+          subLine={<LiveBalance part="usd" className={FACT_SUB} />}
         />
         <Fact
           label="Transactions"
@@ -764,17 +764,21 @@ function TabLink({
   )
 }
 
+const FACT_SUB = 'mt-0.5 break-words text-xs text-mut'
+
 /**
+ * `subLine` is a whole sub-line `<dd>` of the caller's (FACT_SUB), for one that comes and goes on the client.
  * `wide` is for the balance: a figure that must not break mid-number, so it never wraps
  * and, below lg where four cells are too narrow for it, takes a row of the two-column
  * ledger to itself (Type shares that rule, so the grid has no empty cell).
  */
-function Fact({ label, value, sub, wide }: { label: string; value: React.ReactNode; sub?: React.ReactNode; wide?: boolean }) {
+function Fact({ label, value, sub, subLine, wide }: { label: string; value: React.ReactNode; sub?: string; subLine?: React.ReactNode; wide?: boolean }) {
   return (
     <div className={wide ? 'col-span-2 lg:col-span-1' : undefined}>
       <dt className="k">{label}</dt>
       <dd className={`mt-1 font-mono text-[15px] text-ink ${wide ? 'whitespace-nowrap' : 'break-words'}`}>{value}</dd>
-      {sub && <dd className="mt-0.5 break-words text-xs text-mut">{sub}</dd>}
+      {sub && <dd className={FACT_SUB}>{sub}</dd>}
+      {subLine}
     </div>
   )
 }
