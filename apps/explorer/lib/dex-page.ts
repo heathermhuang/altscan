@@ -59,6 +59,34 @@ function estimate(result: unknown, key: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
+/**
+ * The metadata of every token a trade in `trades` moves, lowercased. Symbols are cosmetic (the table falls back to a
+ * truncated address), so this lookup may fail without failing the page or the live list: it then answers []. It is
+ * logged rather than swallowed so the fallback is not mistaken for missing metadata.
+ */
+export async function loadDexTokens(trades: readonly { tokenIn: string | null; tokenOut: string | null }[]): Promise<TokenMeta[]> {
+  const tokenAddrs = new Set<string>()
+  for (const t of trades) {
+    if (t.tokenIn) tokenAddrs.add(t.tokenIn.toLowerCase())
+    if (t.tokenOut) tokenAddrs.add(t.tokenOut.toLowerCase())
+  }
+  if (tokenAddrs.size === 0) return []
+  try {
+    const rows = await db.select({
+      address: schema.tokens.address,
+      decimals: schema.tokens.decimals,
+      symbol: schema.tokens.symbol,
+      name: schema.tokens.name,
+    })
+      .from(schema.tokens)
+      .where(sql`${schema.tokens.address} IN (${sql.join([...tokenAddrs].map(a => sql`${a}`), sql`, `)})`)
+    return rows.map(t => ({ ...t, address: t.address.toLowerCase() }))
+  } catch (err) {
+    console.error('[dex] token metadata lookup failed:', dbErrorMessage(err))
+    return []
+  }
+}
+
 // 'dex-named', not 'dex-priced' (nor 'dex' before it): the cached value's tokens gained `name`, for the lookalike
 // verdict on each leg, and an entry written by the previous build under the old name would hand this code the old
 // shape, with no names, so no leg would ever be flagged (lib/page-cache.ts).
@@ -91,32 +119,7 @@ export const fetchDexPage = createPageCache(
     LIMIT 5
     `)
 
-    const tokenAddrs = new Set<string>()
-    for (const t of trades) {
-    if (t.tokenIn) tokenAddrs.add(t.tokenIn.toLowerCase())
-    if (t.tokenOut) tokenAddrs.add(t.tokenOut.toLowerCase())
-    }
-
-    let tokens: TokenMeta[] = []
-    if (tokenAddrs.size > 0) {
-    // Symbols are cosmetic — the table falls back to a truncated address — so
-    // this one lookup may fail without failing the page. It is logged rather
-    // than swallowed so the fallback is not mistaken for missing metadata.
-    try {
-      const rows = await db.select({
-        address: schema.tokens.address,
-        decimals: schema.tokens.decimals,
-        symbol: schema.tokens.symbol,
-        name: schema.tokens.name,
-      })
-        .from(schema.tokens)
-        .where(sql`${schema.tokens.address} IN (${sql.join([...tokenAddrs].map(a => sql`${a}`), sql`, `)})`)
-      tokens = rows.map(t => ({ ...t, address: t.address.toLowerCase() }))
-    } catch (err) {
-      console.error('[dex] token metadata lookup failed:',
-        dbErrorMessage(err))
-    }
-    }
+    const tokens = await loadDexTokens(trades)
 
     return {
     trades: trades.map(t => ({
