@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { formatCompactUsd, formatNumber, formatPercent, timeAgo } from '@/lib/format'
 import { BlockTable } from '@/components/blocks/BlockTable'
 import { TxTable } from '@/components/transactions/TxTable'
-import { BlockTape } from '@/components/home/BlockTape'
+import { LiveBlockTape } from '@/components/home/LiveBlockTape'
 import { SearchBar } from '@/components/layout/SearchBar'
 import { AutoRefresh } from '@/components/ui/AutoRefresh'
 import { chainConfig } from '@/lib/chain'
@@ -241,7 +241,7 @@ export default async function HomePage() {
         </div>
       </div>
 
-      <BlockTape tape={encodeTape(tapeTuples)} chainName={chainConfig.name} />
+      <LiveBlockTape tape={encodeTape(tapeTuples)} chainName={chainConfig.name} />
 
       <div className="max-w-7xl mx-auto px-4 py-8">
         {/* Stats */}

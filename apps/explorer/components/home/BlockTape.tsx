@@ -1,7 +1,7 @@
 'use client'
 import { useState, type CSSProperties, type SyntheticEvent } from 'react'
 import { onArrowKeys } from '@/components/tape/roving'
-import { TAPE_TRACK_LG, TAPE_TRACK_SM, chipFraction, decodeTape, ratePerMin, tapeBlocks, tapeWeight, type TapeBlock } from '@/lib/tape'
+import { TAPE_TRACK_LG, TAPE_TRACK_SM, chipFraction, decodeTape, ratePerMin, tapeBlocks, tapeWeight, type TapeBlock, type TapeTuple } from '@/lib/tape'
 
 const LEGEND = 'width = transactions · fill = gas used · newest on the right'
 // Kept to two lines at 320px (.tp-leg is two lines tall there): a third line would make the band jump when the
@@ -33,16 +33,28 @@ const blockOf = (e: SyntheticEvent) => {
  * Widths are pure CSS (app/globals.css, "Tape primitives"): each tile's flex-grow is `--w`, so
  * nothing here measures layout. Every cell is a real block; there are no placeholder cells.
  */
-export function BlockTape({ tape, chainName, current, heading }: { tape: string; chainName: string; current?: number; heading?: string }) {
-  const tuples = decodeTape(tape)
+export function BlockTape({ tape, ...rest }: { tape: string; chainName: string; current?: number; heading?: string }) {
+  return <BlockTapeView tuples={decodeTape(tape)} {...rest} />
+}
+
+/**
+ * The live tape's motion (components/home/LiveBlockTape.tsx): `entering` slides in at the right end,
+ * `leaving` (older than every drawn block) shrink away at the left and are reported by `onLeft` once
+ * gone. Leaving tiles are not counted, linked to or announced.
+ */
+export interface TapeMotion { entering: number | null; leaving: TapeTuple[]; onLeft: (n: number) => void }
+
+export function BlockTapeView({ tuples, chainName, current, heading, motion }: { tuples: TapeTuple[]; chainName: string; current?: number; heading?: string; motion?: TapeMotion }) {
   const blocks = tapeBlocks(tuples) // oldest first, which is also left to right
+  const drawn = motion?.leaving.length ? [...tapeBlocks(motion.leaving), ...blocks] : blocks
+  const leavingN = new Set(motion?.leaving.map(b => b[0]))
   const rate = ratePerMin(tuples)
   const newest = blocks.length ? blocks[blocks.length - 1].n : null
   const [focusN, setFocusN] = useState<number | null>(null)
   const [activeN, setActiveN] = useState<number | null>(null)
   // `current` can be absent from the drawn tiles (outside the window the page asked for).
   const currentN = current !== undefined && blocks.some(b => b.n === current) ? current : null
-  const weights = blocks.map(b => tapeWeight(b.txs))
+  const weights = drawn.map(b => tapeWeight(b.txs))
   // Roving tabindex, kept by block number so a refresh that adds blocks cannot move it.
   const roving = focusN !== null && blocks.some(b => b.n === focusN) ? focusN : currentN ?? newest
   const active = blocks.find(b => b.n === activeN)
@@ -81,12 +93,25 @@ export function BlockTape({ tape, chainName, current, heading }: { tape: string;
             onFocus={e => { const n = blockOf(e); setFocusN(n); setActiveN(n) }}
             onBlur={() => setActiveN(null)}
           >
-            {blocks.map((b, k) => {
+            {drawn.map((b, k) => {
               const isCurrent = b.n === currentN
+              if (leavingN.has(b.n)) {
+                return (
+                  <li
+                    key={b.n}
+                    className="out"
+                    aria-hidden="true"
+                    style={{ '--w': weights[k], '--f': `${b.gas}%` } as CSSProperties}
+                    onAnimationEnd={() => motion?.onLeft(b.n)}
+                  >
+                    <i />
+                  </li>
+                )
+              }
               return (
                 <li
                   key={b.n}
-                  className={isCurrent ? 'c' : undefined}
+                  className={isCurrent ? 'c' : b.n === motion?.entering ? 'in' : undefined}
                   style={{ '--w': weights[k], '--f': `${b.gas}%` } as CSSProperties}
                 >
                   <a
