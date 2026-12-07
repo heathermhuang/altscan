@@ -1,11 +1,12 @@
 import { db, schema } from '@/lib/db'
 import { desc, sql } from 'drizzle-orm'
 import Link from 'next/link'
-import { formatCompactUsd, formatNumber, formatPercent, timeAgo } from '@/lib/format'
+import { formatCompactUsd, formatPercent, timeAgo } from '@/lib/format'
 import { BlockTable } from '@/components/blocks/BlockTable'
 import { TxTable } from '@/components/transactions/TxTable'
 import { LiveBlockTape } from '@/components/home/LiveBlockTape'
 import { LiveLatestBlock } from '@/components/home/LiveLatestBlock'
+import { LiveTx24h } from '@/components/home/LiveTx24h'
 import { SearchBar } from '@/components/layout/SearchBar'
 import { AutoRefresh } from '@/components/ui/AutoRefresh'
 import { chainConfig } from '@/lib/chain'
@@ -252,10 +253,10 @@ export default async function HomePage() {
             block={latestBlock ? [latestBlock.number, Math.floor(new Date(latestBlock.timestamp).getTime() / 1000)] : null}
             ago={latestBlock ? timeAgo(new Date(latestBlock.timestamp)) : null}
           />
-          <StatCard
-            label="24H Transactions"
-            value={txCount24h !== null ? formatNumber(txCount24h) : '—'}
-            subtext={latestTxs[0] ? `last ${timeAgo(new Date(latestTxs[0].timestamp))}` : null}
+          <LiveTx24h
+            count={txCount24h}
+            last={latestTxs[0] ? Math.floor(new Date(latestTxs[0].timestamp).getTime() / 1000) : null}
+            lastText={latestTxs[0] ? `last ${timeAgo(new Date(latestTxs[0].timestamp))}` : null}
           />
           <StatCard
             label={`${chainConfig.currency} Market Cap`}
