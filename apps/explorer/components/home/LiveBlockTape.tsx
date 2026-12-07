@@ -30,11 +30,16 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
     let polling = false
     let pollTimer: number | undefined
     let stepTimer: number | undefined
+    /** The gap between releases, set when blocks arrive: recomputed from the shrinking queue, a batch would stretch past the next poll. */
+    let cadence = LIVE_POLL_MS
+    /** The newest payload that arrived while the tape was held; applied when the hold ends. */
+    let pending: TapeTuple[] | null = null
+    const held = () => holds.current.pointer || holds.current.focus
 
     const step = () => {
       stepTimer = undefined
       const s = live.current!
-      if (stopped || holds.current.pointer || holds.current.focus || document.hidden || !s.queue.length) return
+      if (stopped || held() || document.hidden || !s.queue.length) return
       const { next, left } = release(s)
       live.current = next
       setShown(next.shown)
@@ -43,9 +48,11 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
       schedule()
     }
     const schedule = () => {
-      if (stepTimer === undefined && live.current!.queue.length) stepTimer = window.setTimeout(step, releaseStep(live.current!.queue.length))
+      if (stepTimer === undefined && live.current!.queue.length) stepTimer = window.setTimeout(step, cadence)
     }
     const take = (tuples: TapeTuple[]) => {
+      // Held, nothing changes under the pointer or focus, not even a tape shown at once (enqueue).
+      if (held()) { pending = tuples; return }
       const before = live.current!
       live.current = enqueue(before, tuples)
       if (live.current.shown !== before.shown) {
@@ -54,6 +61,7 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
         setEntering(null)
         setLeaving([])
       }
+      cadence = releaseStep(live.current.queue.length)
       schedule()
     }
     const poll = async () => {
@@ -78,7 +86,11 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
       schedule()
     }
 
-    resume.current = schedule
+    resume.current = () => {
+      if (held()) return
+      if (pending) { const p = pending; pending = null; take(p) }
+      schedule()
+    }
     document.addEventListener('visibilitychange', onVisible)
     void poll()
     return () => {
