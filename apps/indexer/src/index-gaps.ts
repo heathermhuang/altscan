@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 
 /**
  * Record a deliberately-abandoned block range (the MAX_LAG_BLOCKS skip).
@@ -14,7 +14,7 @@ import { sql } from 'drizzle-orm'
  */
 
 /** Just the slice of the drizzle client this needs — keeps it unit-testable. */
-type DbLike = { execute: (query: unknown) => Promise<unknown> }
+type DbLike = { execute: (query: SQL) => Promise<unknown> }
 
 /**
  * Row count of a driver result, or a throw if the shape is not one we recognise.
