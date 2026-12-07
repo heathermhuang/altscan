@@ -1,5 +1,5 @@
 import { dbErrorMessage } from './db'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 // Declared in config.ts (which imports nothing) so config-instance can use them
 // as defaults without importing this module — that cycle crashed the boot.
 import { DEFAULT_HEAL_BATCH, DEFAULT_HEAL_MAX_LAG } from './config'
@@ -34,7 +34,7 @@ import { DEFAULT_HEAL_BATCH, DEFAULT_HEAL_MAX_LAG } from './config'
  */
 
 /** Just the slice of the drizzle client this needs — keeps it unit-testable. */
-type DbLike = { execute: (query: unknown) => Promise<unknown> }
+type DbLike = { execute: (query: SQL) => Promise<unknown> }
 
 type HealDeps = {
   db: DbLike

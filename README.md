@@ -72,7 +72,9 @@ Captured from production on 12 October 2026, with the sponsored slots switched o
 - **Validators** (BNB Chain) — the validator set with voting power, commission, and blocks produced in the last 24 hours
 
 ### Developer Tools
-- **REST API** — a v1 query API, optional API keys minted by signing a message with your wallet, and webhooks
+- **REST API** — a v1 query API with an OpenAPI 3.1 spec at `/openapi.json`, and optional API keys minted by signing a message with your wallet
+- **Wallet watch** — watch up to 50 addresses and poll one cursor-based feed of every native and token transfer they make; best-effort webhooks too
+- **For AI agents** — an MCP server at [altscan.io/mcp](https://altscan.io/mcp) (listed in the official MCP registry), `llms.txt`, and Markdown versions of the pages
 - **CSV Export** — the latest 1,000 locally indexed transactions for an address
 - **Contract status** — shows whether a contract is verified on Sourcify; verify new source at [sourcify.dev](https://sourcify.dev)
 
@@ -317,10 +319,11 @@ curl -X POST "https://your-explorer.example/api/admin/db-prune?days=7&dry=true" 
   code changes rather than configuration.
 - **Contract verification is Sourcify-only**, and the explorer reads it rather than
   accepting source.
-- **The canonical domain and the network switcher's target are per-chain code** in
-  `packages/chain-config`, so a public fork edits them there. Analytics and referral ads
-  are off unless configured. See
-  [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md#before-you-run-a-public-fork).
+- **A fork's name and domain are set at build time.** The Docker stack and the Render
+  blueprint build a neutral "BNB Chain Explorer" that names no maintainer; `SITE_NAME`,
+  `SITE_DOMAIN` and `SITE_MAINTAINER` brand it, and changing them needs a rebuild.
+  Analytics and referral ads are off unless configured. See
+  [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md#your-explorers-name-and-domain).
 
 ## Contributing
 
