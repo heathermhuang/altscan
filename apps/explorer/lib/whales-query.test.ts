@@ -108,10 +108,10 @@ describe('queryWhales: rank every candidate, then show the top 50', () => {
 })
 
 describe('the whales page cache', () => {
-  it('is named whales-usd-v2, once: the candidate set changed under the same value shape, and the cache outlives a deploy', () => {
-    // Next keys an entry by the cache NAME alone, across deploys. Under the old 'whales-usd' name the first
-    // visitors after this deploy would be handed the newest-25 candidate set for up to a revalidate window.
-    expect(createPageCache.mock.calls.map(c => c[0])).toEqual(['whales-usd-v2'])
+  it('is named whales-usd-v3, once: the value gained `at`, and the cache outlives a deploy', () => {
+    // Next keys an entry by the cache NAME alone, across deploys. Under the old 'whales-usd-v2' name the first
+    // reads after this deploy would be handed a value with no `at`, which the live page orders snapshots by.
+    expect(createPageCache.mock.calls.map(c => c[0])).toEqual(['whales-usd-v3'])
     expect(createPageCache.mock.calls[0][1]).toBe(300)
   })
 
@@ -128,6 +128,7 @@ describe('the whales page cache', () => {
     const out = await fetchWhales('24h', '1', [{ address: stable.address, minValue: '1', indexFloor: '2' }])
 
     expect(out.rows.map(r => r.hash)).toEqual(['0xs', '0xn'])
+    expect(out.at).toBeTypeOf('number') // when the ranking was taken: the live page keeps the newest snapshot
     // Timestamps cross the cache as ISO strings and come back as Dates; nothing else may be exotic.
     expect(() => JSON.stringify(out)).not.toThrow()
   })
