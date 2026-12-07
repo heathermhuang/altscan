@@ -2,10 +2,10 @@ import type { TapeTuple } from './tape'
 import type { TimedQuote } from './live-quote'
 import type { TxRowView } from '@/components/transactions/TxTableView'
 
-// The newest block the live tape is showing, and the 24h transaction count, native price and latest
+// The newest blocks the live tape is showing, and the 24h transaction count, native price and latest
 // transactions /api/tape last sent (components/home/LiveBlockTape.tsx publishes them), for the
-// homepage's stat cards and Latest Transactions (components/home/LiveLatestBlock.tsx, LiveTx24h.tsx,
-// LiveMarketCap.tsx, LivePrice.tsx, LiveTxTable.tsx). Module state in the browser, read with useSyncExternalStore. The block only
+// homepage's stat cards, Latest Blocks and Latest Transactions (components/home/LiveLatestBlock.tsx,
+// LiveTx24h.tsx, LiveMarketCap.tsx, LivePrice.tsx, LiveBlockTable.tsx, LiveTxTable.tsx). Module state in the browser, read with useSyncExternalStore. The block only
 // ever moves forward.
 
 let latest: TapeTuple | null = null
@@ -14,6 +14,8 @@ let lastTxAt: number | null = null
 let tx24h: { n: number; count: number } | null = null
 let quote: TimedQuote | null = null
 let txs: { n: number; rows: TxRowView[] } | null = null
+/** The tape's newest blocks, newest first. */
+let blocks: TapeTuple[] | null = null
 const listeners = new Set<() => void>()
 const notify = () => { for (const fn of listeners) fn() }
 
@@ -84,6 +86,22 @@ export function publishLiveTxs(n: number, rows: TxRowView[]): void {
   const same = txs !== null && rows.length === txs.rows.length && rows.every((r, i) => r.hash === txs!.rows[i].hash)
   txs = { n, rows: same ? txs!.rows : rows } // an unchanged list still moves the block it is held for
   if (!same) notify()
+}
+
+export function getLiveBlocks(): TapeTuple[] | null {
+  return blocks
+}
+
+/**
+ * The newest blocks the tape shows, newest first. Like the Latest Block card, the list only moves
+ * forward: a set whose newest block is older than the one held is dropped, and so is one that
+ * changes nothing.
+ */
+export function publishLiveBlocks(rows: TapeTuple[]): void {
+  if (!rows.length) return
+  if (blocks && (rows[0][0] < blocks[0][0] || (rows.length === blocks.length && rows.every((r, i) => r[0] === blocks![i][0])))) return
+  blocks = rows
+  notify()
 }
 
 export function subscribeLiveLatest(fn: () => void): () => void {

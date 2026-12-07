@@ -1,9 +1,7 @@
-import type { CSSProperties } from 'react'
-import Link from 'next/link'
-import { formatNumber, timeAgo } from '@/lib/format'
+import { timeAgo } from '@/lib/format'
 import { chainConfig } from '@/lib/chain'
 import { shortenAddress } from '@/lib/address-display'
-import { gasPct } from '@/lib/tape'
+import { BlockTableView, type BlockRowView } from './BlockTableView'
 
 interface BlockRow {
   number: number
@@ -14,6 +12,20 @@ interface BlockRow {
   gasLimit: string | bigint | null
 }
 
+/** A block formatted for BlockTableView, on the server. */
+export function toBlockRowView(b: BlockRow, now: number = Date.now()): BlockRowView {
+  const date = new Date(b.timestamp)
+  return {
+    number: b.number,
+    t: Math.floor(date.getTime() / 1000),
+    ago: timeAgo(date, now),
+    txCount: b.txCount,
+    validator: shortenAddress(b.miner),
+    gasUsed: b.gasUsed,
+    gasLimit: b.gasLimit,
+  }
+}
+
 export function BlockTable({ blocks, compact = false, gasBar = false }: {
   blocks: BlockRow[]
   compact?: boolean
@@ -21,61 +33,11 @@ export function BlockTable({ blocks, compact = false, gasBar = false }: {
   gasBar?: boolean
 }) {
   return (
-    <div className="card">
-      <div className="overflow-x-auto">
-      <table className="dt dt-a">
-        <caption className="sr-only">{`Recent blocks on ${chainConfig.name}`}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Block</th>
-            <th scope="col">Age</th>
-            <th scope="col">Txns</th>
-            {!compact && <th scope="col" className="hidden sm:table-cell">Validator</th>}
-            {!compact && <th scope="col" className="hidden sm:table-cell">Gas Used</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {blocks.map(b => (
-            <tr key={b.number}>
-              <td>
-                <Link href={`/blocks/${b.number}`} className="font-medium">
-                  {formatNumber(b.number)}
-                </Link>
-              </td>
-              <td className="text-mut">{timeAgo(new Date(b.timestamp))}</td>
-              <td>{formatNumber(b.txCount)}</td>
-              {!compact && (
-                <td className="text-mut hidden sm:table-cell font-mono">
-                  {shortenAddress(b.miner)}
-                </td>
-              )}
-              {!compact && (
-                <td className="text-mut hidden sm:table-cell">
-                  <GasUsed block={b} bar={gasBar} />
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
-    </div>
-  )
-}
-
-/** Gas Used cell. No gas figure (null, or 0n for an empty block) reads "—", with no bar. */
-function GasUsed({ block, bar }: { block: BlockRow; bar: boolean }) {
-  if (!block.gasUsed) return <>—</>
-  const pct = gasPct(block.gasUsed, block.gasLimit)
-  return (
-    <>
-      {formatNumber(Number(block.gasUsed))}
-      {bar && (
-        <>
-          {' '}({pct}%)
-          <span className="gbar" style={{ '--g': `${pct}%` } as CSSProperties} />
-        </>
-      )}
-    </>
+    <BlockTableView
+      rows={blocks.map(b => toBlockRowView(b))}
+      caption={`Recent blocks on ${chainConfig.name}`}
+      compact={compact}
+      gasBar={gasBar}
+    />
   )
 }

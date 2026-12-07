@@ -19,6 +19,8 @@ export function tapeBlocks(tuples: TapeTuple[]): TapeBlock[] {
  * mobile LCP), which is the other reason not to draw more.
  */
 export const TAPE_LATEST = 40
+/** Rows in the homepage's Latest Blocks list, which follows the live tape's newest tiles. */
+export const LATEST_BLOCKS = 7
 export const TAPE_BEFORE = 24
 export const TAPE_AFTER = 6
 /** The gap between tiles (the `gap` in app/globals.css, ".tp-gap"). */

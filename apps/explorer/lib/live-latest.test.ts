@@ -81,6 +81,24 @@ describe('live latest transactions', () => {
   })
 })
 
+describe('live latest blocks', () => {
+  it('takes the tape\'s newest blocks as they move forward, drops an older set, and ignores an unchanged one', async () => {
+    const { getLiveBlocks, publishLiveBlocks, subscribeLiveLatest } = await import('@/lib/live-latest')
+    const b = (n: number): [number, number, number, number] => [n, 1000 + n, 3, 40]
+    const fn = vi.fn()
+    const off = subscribeLiveLatest(fn)
+    publishLiveBlocks([b(100), b(99)])
+    publishLiveBlocks([b(99), b(98)]) // older than the one held
+    publishLiveBlocks([b(100), b(99)]) // unchanged
+    publishLiveBlocks([]) // nothing to show
+    expect(getLiveBlocks()?.map(r => r[0])).toEqual([100, 99])
+    publishLiveBlocks([b(101), b(100)])
+    expect(getLiveBlocks()?.map(r => r[0])).toEqual([101, 100])
+    expect(fn).toHaveBeenCalledTimes(2)
+    off()
+  })
+})
+
 describe('live 24h transaction count', () => {
   it('takes a count for the same or a newer block and drops one for an older block', async () => {
     const { getLiveTx24h, publishLiveTx24h, subscribeLiveLatest } = await import('@/lib/live-latest')
