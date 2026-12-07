@@ -1,11 +1,11 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BlockTapeView } from '@/components/home/BlockTape'
-import { publishLiveLatest, publishLiveQuote, publishLiveTx24h, publishLiveTxs } from '@/lib/live-latest'
+import { publishLiveBlocks, publishLiveLatest, publishLiveQuote, publishLiveTx24h, publishLiveTxs } from '@/lib/live-latest'
 import type { TxRowView } from '@/components/transactions/TxTableView'
 import type { TimedQuote } from '@/lib/live-quote'
 import { enqueue, initLive, LIVE_POLL_MS, release, releaseStep, type LiveTape } from '@/lib/live-tape'
-import { decodeTape, type TapeTuple } from '@/lib/tape'
+import { decodeTape, LATEST_BLOCKS, type TapeTuple } from '@/lib/tape'
 
 /** Tiles still shrinking away at once, at most; an animation that never ends (a hidden tab) cannot pile them up. */
 const MAX_LEAVING = 4
@@ -123,10 +123,12 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
     }
   }, [])
 
-  // The Latest Block card follows the tape's newest tile (components/home/LiveLatestBlock.tsx).
+  // The Latest Block card and the Latest Blocks list follow the tape's newest tiles
+  // (components/home/LiveLatestBlock.tsx, LiveBlockTable.tsx).
   useEffect(() => {
     const b = shown.at(-1)
     if (b) publishLiveLatest(b)
+    publishLiveBlocks(shown.slice(-LATEST_BLOCKS).reverse())
     if (b && arrived.current !== null) setSince(Math.max(0, b[0] - arrived.current))
   }, [shown])
 

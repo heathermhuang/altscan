@@ -2,7 +2,8 @@ import { db, schema } from '@/lib/db'
 import { desc, sql } from 'drizzle-orm'
 import Link from 'next/link'
 import { timeAgo } from '@/lib/format'
-import { BlockTable } from '@/components/blocks/BlockTable'
+import { toBlockRowView } from '@/components/blocks/BlockTable'
+import { LiveBlockTable } from '@/components/home/LiveBlockTable'
 import { LiveTxTable } from '@/components/home/LiveTxTable'
 import { toTxRowView } from '@/lib/tx-row-view'
 import { LiveBlockTape } from '@/components/home/LiveBlockTape'
@@ -17,7 +18,7 @@ import { brandBy, maintainedBy, site } from '@/lib/site-identity'
 import { AdReserve } from '@/components/ads/AdReserve'
 import { swallow, swallowed } from '@/lib/observability'
 import { fetchNativeQuote, type NativeQuote } from '@/lib/native-price'
-import { encodeTape, gasPct, TAPE_LATEST, type TapeTuple } from '@/lib/tape'
+import { encodeTape, gasPct, LATEST_BLOCKS, TAPE_LATEST, type TapeTuple } from '@/lib/tape'
 
 // Shared ISR cache: one server render per 30s, served to all users from cache in between.
 // This replaces force-dynamic (which rendered fresh for every request) — the primary cause
@@ -278,7 +279,11 @@ export default async function HomePage() {
         <div className="two">
           <section className="min-w-0">
             <SectionHeader title="Latest Blocks" href="/blocks" />
-            <BlockTable blocks={latestBlocks.slice(0, 7)} compact />
+            <LiveBlockTable
+              // Only what the compact list shows goes to the client (no bigint gas figures).
+              rows={latestBlocks.slice(0, LATEST_BLOCKS).map(b => { const { number, t, ago, txCount } = toBlockRowView(b); return { number, t, ago, txCount } })}
+              caption={`Recent blocks on ${chainConfig.name}`}
+            />
           </section>
           <section className="min-w-0">
             <SectionHeader title="Latest Transactions" href="/txs" />
