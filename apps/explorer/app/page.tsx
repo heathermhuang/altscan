@@ -5,6 +5,7 @@ import { formatCompactUsd, formatNumber, formatPercent, timeAgo } from '@/lib/fo
 import { BlockTable } from '@/components/blocks/BlockTable'
 import { TxTable } from '@/components/transactions/TxTable'
 import { LiveBlockTape } from '@/components/home/LiveBlockTape'
+import { LiveLatestBlock } from '@/components/home/LiveLatestBlock'
 import { SearchBar } from '@/components/layout/SearchBar'
 import { AutoRefresh } from '@/components/ui/AutoRefresh'
 import { chainConfig } from '@/lib/chain'
@@ -247,10 +248,9 @@ export default async function HomePage() {
         {/* Stats */}
         <h2 className="sr-only">Network overview</h2>
         <div className="ledger mb-8">
-          <StatCard
-            label="Latest Block"
-            value={latestBlock ? formatNumber(latestBlock.number) : '—'}
-            subtext={latestBlock ? timeAgo(new Date(latestBlock.timestamp)) : null}
+          <LiveLatestBlock
+            block={latestBlock ? [latestBlock.number, Math.floor(new Date(latestBlock.timestamp).getTime() / 1000)] : null}
+            ago={latestBlock ? timeAgo(new Date(latestBlock.timestamp)) : null}
           />
           <StatCard
             label="24H Transactions"

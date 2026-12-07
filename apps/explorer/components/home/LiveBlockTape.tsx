@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BlockTapeView } from '@/components/home/BlockTape'
+import { publishLiveLatest } from '@/lib/live-latest'
 import { enqueue, initLive, LIVE_POLL_MS, release, releaseStep, type LiveTape } from '@/lib/live-tape'
 import { decodeTape, type TapeTuple } from '@/lib/tape'
 
@@ -100,6 +101,12 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
+
+  // The Latest Block card follows the tape's newest tile (components/home/LiveLatestBlock.tsx).
+  useEffect(() => {
+    const b = shown.at(-1)
+    if (b) publishLiveLatest(b)
+  }, [shown])
 
   const hold = useCallback((by: 'pointer' | 'focus', on: boolean) => {
     holds.current[by] = on
