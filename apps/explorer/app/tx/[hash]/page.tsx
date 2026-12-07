@@ -19,6 +19,7 @@ import { AddressLink } from '@/components/ui/AddressLink'
 import { fetchTxFromRpc, fetchBlockFromRpc, type RpcTx } from '@/lib/rpc-fallback'
 import { fetchChainTip } from '@/lib/chain-tip'
 import { LiveConfirmations } from '@/components/tx/LiveConfirmations'
+import { LiveAge } from '@/components/tx/LiveAge'
 import { computeGasBreakdown } from '@/lib/gas-breakdown'
 import { resolveTxViewKind, txOutcome, mayShowCalldataTransfer, atCurrentPrice, needsInputRefetch, resolveStoredInput, CALLDATA_TRANSFER_LABEL, TRUNCATED_INPUT_NOTE, TX_OUTCOME_LABEL } from '@/lib/tx-view'
 import { getTxBody, fetchTxInputFromRpc, type CachedLog } from '@/lib/body-cache'
@@ -497,7 +498,7 @@ export default async function TxDetailPage({
           ) : 'Pending'}
         </Fact>
         <Fact label="Age" sub={placed ? formatUtc(tx.timestamp) : undefined}>
-          {placed ? timeAgo(new Date(tx.timestamp)) : '—'}
+          {placed ? <LiveAge at={new Date(tx.timestamp).getTime()} initial={timeAgo(new Date(tx.timestamp))} /> : '—'}
         </Fact>
         <Fact label="Value" sub={valueUsd ?? undefined}>
           {formatNativeToken(safeBigInt(tx.value))} {chainConfig.currency}
