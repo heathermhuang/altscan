@@ -3,7 +3,7 @@ import { db, schema } from '@/lib/db'
 import { eq, sql, inArray } from 'drizzle-orm'
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
-import { formatCompactUsd, formatNativeToken, formatNumber, formatUtc, timeAgo, groupDigits } from '@/lib/format'
+import { formatNativeToken, formatNumber, formatUtc, timeAgo } from '@/lib/format'
 import { LiveAge } from '@/components/tx/LiveAge'
 import { Badge } from '@/components/ui/Badge'
 import { CopyButton } from '@/components/ui/CopyButton'
@@ -18,7 +18,7 @@ import { getAddressRisk } from '@/lib/goplus'
 import { isBotRequest } from '@/lib/providers'
 import { getRetentionFloor, isLocalHistoryIncomplete } from '@/lib/retention'
 import { TxnsLazy } from './TxnsLazy'
-import { TxnsTable } from './TxnsTable'
+import { LiveAddressProvider, LiveAddressTxns, LiveBalance } from './LiveAddress'
 import { TransfersLazy } from './TransfersLazy'
 import { HoldingsTab, getTrackedBalances } from './HoldingsTab'
 import { NftsLazy } from './NftsLazy'
@@ -31,9 +31,7 @@ import { classifyCode, resolveContractStatusFromClass, resolveNativeBalance, typ
 import { codeClassCache } from '@/lib/code-cache'
 import { AbiReader } from '@/components/contracts/AbiReader'
 import { AdReserve } from '@/components/ads/AdReserve'
-import { AddressLedger } from '@/components/tape/AddressLedger'
-import { toLedgerRows } from '@/lib/ledger'
-import { AddressLink } from '@/components/ui/AddressLink'
+import { addressBalanceView, addressTxView } from '@/lib/address-live'
 import { swallow } from '@/lib/observability'
 import { selectByAddress } from '@/lib/address-query'
 import { nftTransfersQuery } from '@/lib/nft-transfers'
@@ -224,10 +222,8 @@ export default async function AddressPage({
   // No index row: the tab says history is not in the local index, so a bare "0" here
   // would claim a count we do not have.
   const txCountText = txDisplay.text
-  // USD value of native token balance
-  const nativeUsd = balanceKnown && nativePrice && displayBalance
-    ? (Number(displayBalance) / 1e18 * nativePrice)
-    : null
+  // The balance as the page prints it, in USD too; LiveAddressProvider keeps it current.
+  const balanceView = balanceKnown ? addressBalanceView(displayBalance, nativePrice) : null
 
   const activeTab = tab ?? 'txns'
   const lowGasBalanceWei = BigInt(chainConfig.lowGasBalanceWei)
@@ -250,6 +246,7 @@ export default async function AddressPage({
   const headline = addressHeadline({ label, kind, checksummed: checksummedAddr })
 
   return (
+    <LiveAddressProvider addr={addr} initial={{ at: Date.now(), balance: balanceView, txs: null }}>
     <div className="max-w-7xl mx-auto px-4 py-8">
       {/* No verdict is not a clean bill: say the check did not run, rather than show nothing. */}
       {riskData === null && (
@@ -304,8 +301,8 @@ export default async function AddressPage({
         </div>
         {balanceKnown && (
           <p className="mt-3 max-w-[60rem] text-[15px] leading-relaxed text-ink2">
-            Holds <span className="font-semibold text-ink">{groupDigits(formatNativeToken(displayBalance, 2))} {chainConfig.currency}</span>
-            {nativeUsd !== null && nativeUsd >= 0.1 ? ` (${formatCompactUsd(nativeUsd)})` : ''}
+            Holds <span className="font-semibold text-ink"><LiveBalance part="holds" /></span>
+            <LiveBalance part="usdCompact" />
             {trackedText && ` ${trackedText}`}
             {txCountText !== '—' && <> across {txCountText} {displayTxCount === 1 ? 'transaction' : 'transactions'}</>}.
           </p>
@@ -317,8 +314,8 @@ export default async function AddressPage({
         <Fact
           wide
           label={`${chainConfig.currency} Balance`}
-          value={balanceKnown ? `${groupDigits(formatNativeToken(displayBalance, 8))} ${chainConfig.currency}` : 'Unavailable'}
-          sub={nativeUsd ? `$${nativeUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : undefined}
+          value={<LiveBalance part="full" />}
+          subLine={<LiveBalance part="usd" className={FACT_SUB} />}
         />
         <Fact
           label="Transactions"
@@ -431,6 +428,7 @@ export default async function AddressPage({
       {activeTab === 'analytics' && <AnalyticsTab addr={addr} addressInfo={addressInfo} />}
       {activeTab === 'nfts' && <NftsTab addr={addr} isBot={isBot} />}
     </div>
+    </LiveAddressProvider>
   )
 }
 
@@ -511,37 +509,13 @@ async function TxnsTab({
           ↓ Export CSV
         </a>
       </div>
-      <AddressLedger
-        rows={toLedgerRows(addr, txs.map(t => ({ time: t.timestamp, fromAddress: t.fromAddress, toAddress: t.toAddress, value: t.value, block: t.blockNumber, index: t.txIndex })))}
-        currency={chainConfig.currency}
+      {/* Page 1 follows the address's newest transactions (LiveAddressProvider); a later page holds still. */}
+      <LiveAddressTxns
+        addr={addr}
+        live={page === 1}
+        caption={`${chainConfig.name} transactions for this address`}
+        initial={txs.map(t => addressTxView(addr, t))}
       />
-      <div className="bg-card rounded-xl border border-hair overflow-hidden mb-4">
-        <div className="overflow-x-auto">
-          <TxnsTable
-            caption={`${chainConfig.name} transactions for this address`}
-            currency={chainConfig.currency}
-            detailHeading="From / To"
-            rows={txs.map((tx) => {
-              const out = tx.fromAddress.toLowerCase() === addr
-              return {
-                hash: tx.hash,
-                timestamp: tx.timestamp,
-                value: tx.value,
-                detail: (
-                  <>
-                    <span className="text-mut text-xs">{out ? 'OUT' : 'IN'}{' '}</span>
-                    {out ? (
-                      tx.toAddress ? <AddressLink address={tx.toAddress} /> : <span className="text-mut">Contract Creation</span>
-                    ) : (
-                      <AddressLink address={tx.fromAddress} />
-                    )}
-                  </>
-                ),
-              }
-            })}
-          />
-        </div>
-      </div>
       <Pagination
         page={page}
         total={Math.min(total, MAX_LIST_ROWS)}
@@ -790,17 +764,21 @@ function TabLink({
   )
 }
 
+const FACT_SUB = 'mt-0.5 break-words text-xs text-mut'
+
 /**
+ * `subLine` is a whole sub-line `<dd>` of the caller's (FACT_SUB), for one that comes and goes on the client.
  * `wide` is for the balance: a figure that must not break mid-number, so it never wraps
  * and, below lg where four cells are too narrow for it, takes a row of the two-column
  * ledger to itself (Type shares that rule, so the grid has no empty cell).
  */
-function Fact({ label, value, sub, wide }: { label: string; value: React.ReactNode; sub?: string; wide?: boolean }) {
+function Fact({ label, value, sub, subLine, wide }: { label: string; value: React.ReactNode; sub?: string; subLine?: React.ReactNode; wide?: boolean }) {
   return (
     <div className={wide ? 'col-span-2 lg:col-span-1' : undefined}>
       <dt className="k">{label}</dt>
       <dd className={`mt-1 font-mono text-[15px] text-ink ${wide ? 'whitespace-nowrap' : 'break-words'}`}>{value}</dd>
-      {sub && <dd className="mt-0.5 break-words text-xs text-mut">{sub}</dd>}
+      {sub && <dd className={FACT_SUB}>{sub}</dd>}
+      {subLine}
     </div>
   )
 }
