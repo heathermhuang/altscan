@@ -45,14 +45,27 @@ export function publishLiveTx24h(n: number, count: number): void {
   notify()
 }
 
+/**
+ * How long a quote stands with no newer one arriving (the server fetches every ~10s). Past it the
+ * price sources have stopped answering, so the card goes back to the page's own figure. Timed by
+ * this browser's clock from when the quote arrived, not from its server `at`, so clock skew between
+ * the two cannot expire a fresh quote or keep a stale one.
+ */
+export const LIVE_QUOTE_MAX_MS = 5 * 60_000
+let quoteSeenAt = 0
+let quoteExpiry: ReturnType<typeof setTimeout> | undefined
+
 export function getLiveQuote(): TimedQuote | null {
-  return quote
+  return quote && Date.now() - quoteSeenAt < LIVE_QUOTE_MAX_MS ? quote : null
 }
 
 /** The native price /api/tape last sent. One fetched earlier than the one held is dropped (another instance's). */
 export function publishLiveQuote(q: TimedQuote): void {
   if (quote && q.at <= quote.at) return
   quote = q
+  quoteSeenAt = Date.now()
+  clearTimeout(quoteExpiry)
+  quoteExpiry = setTimeout(notify, LIVE_QUOTE_MAX_MS) // re-render the card when it lapses
   notify()
 }
 
