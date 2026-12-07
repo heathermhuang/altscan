@@ -61,6 +61,17 @@ describe('the live merges only move forward', () => {
     const fresh = { n: 11, ...STRIP }
     expect(mergeLiveTxs(held, txs(11, fresh)).strip).toBe(fresh)
   })
+
+  it('txs: the same block can repair a strip that is not its own, and nothing else', () => {
+    const old = { n: 9, ...STRIP }
+    const held = txs(10, old) // block 10's strip lookup failed: the band still shows block 9
+    const repaired = mergeLiveTxs(held, txs(10, { n: 10, ...STRIP }))
+    expect(repaired.strip?.n).toBe(10)
+    expect(repaired.rows).toBe(held.rows)
+    expect(mergeLiveTxs(held, txs(10))).toBe(held) // the lookup failed again
+    expect(mergeLiveTxs(repaired, txs(10, { n: 10, ...STRIP }))).toBe(repaired) // already its own
+    expect(mergeLiveTxs(txs(10), txs(10, { n: 10, ...STRIP })).strip?.n).toBe(10) // a page that started without one
+  })
 })
 
 describe('freshFor', () => {
@@ -76,5 +87,20 @@ describe('freshFor', () => {
     await expect(latest()).rejects.toThrow('db')
     expect(await latest()).toBe(3) // the failure was dropped at once, not held for 2s
     expect(q).toHaveBeenCalledTimes(3)
+  })
+
+  it('a query slower than `ms` stays shared until it settles: no second read on a slow database', async () => {
+    vi.useFakeTimers()
+    let release!: (v: number) => void
+    const q = vi.fn(() => new Promise<number>(r => { release = r }))
+    const latest = freshFor(2000, q)
+    const first = latest()
+    vi.advanceTimersByTime(5000)
+    expect(latest()).toBe(first)
+    expect(q).toHaveBeenCalledTimes(1)
+    release(7)
+    expect(await first).toBe(7)
+    expect(latest()).not.toBe(first) // answered and older than 2s: the next call queries again
+    expect(q).toHaveBeenCalledTimes(2)
   })
 })

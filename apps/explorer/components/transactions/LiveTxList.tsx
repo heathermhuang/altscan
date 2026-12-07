@@ -13,11 +13,15 @@ import type { StripTx } from '@/lib/tape'
 export interface LiveTxs { n: number; rows: TxRowView[]; strip: { n: number; txs: StripTx[]; gasLimit: number } | null }
 
 /**
- * Only forward: a page whose newest block is not newer than the one held changes nothing. A block the
- * strip cannot draw yet (partly indexed) keeps the strip it has: a missing band would only flicker.
+ * Only forward: a page for an older block changes nothing. A newer block the strip cannot draw (partly
+ * indexed, or the lookup failed) keeps the strip it has: a missing band would only flicker. A page for
+ * the same block changes only a strip that is not yet that block's, so a failed lookup recovers.
  */
-export const mergeLiveTxs = (held: LiveTxs, next: LiveTxs): LiveTxs =>
-  next.rows.length && next.n > held.n ? { ...next, strip: next.strip ?? held.strip } : held
+export function mergeLiveTxs(held: LiveTxs, next: LiveTxs): LiveTxs {
+  if (!next.rows.length || next.n < held.n) return held
+  if (next.n > held.n) return { ...next, strip: next.strip ?? held.strip }
+  return next.strip && held.strip?.n !== next.n ? { ...held, strip: next.strip } : held
+}
 
 /**
  * Page 1 of /txs, live: the newest block's strip and the table, from /api/txs, with each row's age

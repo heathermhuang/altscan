@@ -54,17 +54,19 @@ export async function queryLiveTxs(): Promise<LiveTxs> {
 }
 
 /**
- * One query shared by every poll for `ms`, in flight or done (single flight): a page open in many tabs
- * costs one query per `ms`, not one per tab. A failure is not kept: the next poll queries again.
+ * One query shared by every poll (single flight): while it is in flight, however long that takes, and
+ * for `ms` after it started once it has answered. A page open in many tabs costs one query per `ms`, not
+ * one per tab, and a slow database never gets a second read stacked on the first. A failure is not kept:
+ * the next poll queries again.
  */
 export function freshFor<T>(ms: number, query: () => Promise<T>): () => Promise<T> {
-  let memo: { at: number; flight: Promise<T> } | null = null
+  let memo: { at: number; flight: Promise<T>; settled: boolean } | null = null
   return () => {
     const now = Date.now()
-    if (!memo || now - memo.at >= ms) {
-      const flight = query()
-      memo = { at: now, flight }
-      flight.catch(() => { if (memo?.flight === flight) memo = null })
+    if (!memo || (memo.settled && now - memo.at >= ms)) {
+      const m = { at: now, flight: query(), settled: false }
+      memo = m
+      m.flight.then(() => { m.settled = true }, () => { if (memo === m) memo = null })
     }
     return memo.flight
   }
