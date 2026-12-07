@@ -61,6 +61,26 @@ describe('live native price', () => {
   })
 })
 
+describe('live latest transactions', () => {
+  it('takes rows for the same or a newer block, drops an older block\'s, and ignores an unchanged list', async () => {
+    const { getLiveTxs, publishLiveTxs, subscribeLiveLatest } = await import('@/lib/live-latest')
+    const row = (hash: string) => ({ hash, hashText: hash, t: 1, ago: '1s ago', from: { href: '/a', text: 'a' }, to: null, value: '0 BNB', status: true })
+    const fn = vi.fn()
+    const off = subscribeLiveLatest(fn)
+    publishLiveTxs(100, [row('0x2'), row('0x1')])
+    publishLiveTxs(99, [row('0x0')]) // an instance a block behind
+    expect(getLiveTxs()?.map(r => r.hash)).toEqual(['0x2', '0x1'])
+    publishLiveTxs(101, [row('0x2'), row('0x1')]) // nothing new
+    publishLiveTxs(102, [row('0x3'), row('0x2')])
+    expect(getLiveTxs()?.map(r => r.hash)).toEqual(['0x3', '0x2'])
+    publishLiveTxs(102, [row('0x3'), row('0x2')]) // unchanged, but now held for block 102 ...
+    publishLiveTxs(101, [row('0x2'), row('0x1')]) // ... so block 101's list is older
+    expect(getLiveTxs()?.map(r => r.hash)).toEqual(['0x3', '0x2'])
+    expect(fn).toHaveBeenCalledTimes(2)
+    off()
+  })
+})
+
 describe('live 24h transaction count', () => {
   it('takes a count for the same or a newer block and drops one for an older block', async () => {
     const { getLiveTx24h, publishLiveTx24h, subscribeLiveLatest } = await import('@/lib/live-latest')

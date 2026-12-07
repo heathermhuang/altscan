@@ -3,7 +3,8 @@ import { desc, sql } from 'drizzle-orm'
 import Link from 'next/link'
 import { timeAgo } from '@/lib/format'
 import { BlockTable } from '@/components/blocks/BlockTable'
-import { TxTable } from '@/components/transactions/TxTable'
+import { LiveTxTable } from '@/components/home/LiveTxTable'
+import { toTxRowView } from '@/lib/tx-row-view'
 import { LiveBlockTape } from '@/components/home/LiveBlockTape'
 import { LiveLatestBlock } from '@/components/home/LiveLatestBlock'
 import { LiveTx24h } from '@/components/home/LiveTx24h'
@@ -281,7 +282,7 @@ export default async function HomePage() {
           </section>
           <section className="min-w-0">
             <SectionHeader title="Latest Transactions" href="/txs" />
-            <TxTable txs={latestTxs} compact />
+            <LiveTxTable rows={latestTxs.map(tx => toTxRowView(tx))} caption={`${chainConfig.name} transactions`} />
           </section>
         </div>
 

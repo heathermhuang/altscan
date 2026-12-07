@@ -1,10 +1,11 @@
 import type { TapeTuple } from './tape'
 import type { TimedQuote } from './live-quote'
+import type { TxRowView } from '@/components/transactions/TxTableView'
 
-// The newest block the live tape is showing, and the 24h transaction count and native price
-// /api/tape last sent (components/home/LiveBlockTape.tsx publishes them), for the homepage's Latest
-// Block, 24H Transactions and Market Cap cards (components/home/LiveLatestBlock.tsx, LiveTx24h.tsx,
-// LiveMarketCap.tsx). Module state in the browser, read with useSyncExternalStore. The block only
+// The newest block the live tape is showing, and the 24h transaction count, native price and latest
+// transactions /api/tape last sent (components/home/LiveBlockTape.tsx publishes them), for the
+// homepage's stat cards and Latest Transactions (components/home/LiveLatestBlock.tsx, LiveTx24h.tsx,
+// LiveMarketCap.tsx, LivePrice.tsx, LiveTxTable.tsx). Module state in the browser, read with useSyncExternalStore. The block only
 // ever moves forward.
 
 let latest: TapeTuple | null = null
@@ -12,6 +13,7 @@ let latest: TapeTuple | null = null
 let lastTxAt: number | null = null
 let tx24h: { n: number; count: number } | null = null
 let quote: TimedQuote | null = null
+let txs: { n: number; rows: TxRowView[] } | null = null
 const listeners = new Set<() => void>()
 const notify = () => { for (const fn of listeners) fn() }
 
@@ -67,6 +69,21 @@ export function publishLiveQuote(q: TimedQuote): void {
   clearTimeout(quoteExpiry)
   quoteExpiry = setTimeout(notify, LIVE_QUOTE_MAX_MS) // re-render the card when it lapses
   notify()
+}
+
+export function getLiveTxs(): TxRowView[] | null {
+  return txs?.rows ?? null
+}
+
+/**
+ * The latest transactions as of tape block `n`. A list for an older block than the one held is
+ * dropped (another web instance a block behind), and so is one that changes nothing.
+ */
+export function publishLiveTxs(n: number, rows: TxRowView[]): void {
+  if (txs && n < txs.n) return
+  const same = txs !== null && rows.length === txs.rows.length && rows.every((r, i) => r.hash === txs!.rows[i].hash)
+  txs = { n, rows: same ? txs!.rows : rows } // an unchanged list still moves the block it is held for
+  if (!same) notify()
 }
 
 export function subscribeLiveLatest(fn: () => void): () => void {
