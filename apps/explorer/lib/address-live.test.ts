@@ -29,7 +29,10 @@ vi.mock('@/lib/native-price', () => ({ fetchNativeUsd: async () => 600 }))
 vi.mock('@/lib/observability', () => ({ swallow: () => {} }))
 
 import { addressBalanceView, addressTxView, liveAddressNow } from './address-live'
-import { mergeLiveAddress, type LiveAddress } from '@/app/address/[address]/LiveAddress'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { EMPTY_HEAD, extendLive, IndexedSummary, LIVE_TXS_ROWS, mergeLiveAddress, type LiveAddress, type LiveHead } from '@/app/address/[address]/LiveAddress'
+import { PER_PAGE } from './list-pages'
 
 const ME = '0x' + '7'.repeat(40)
 const OTHER = '0x' + '2'.repeat(40)
@@ -125,5 +128,56 @@ describe('liveAddressNow', () => {
     // Another address is its own read.
     await liveAddressNow('0x' + '6'.repeat(40))
     expect(h.calls).toEqual({ balance: 2, rows: 2 })
+  })
+})
+
+describe('extendLive', () => {
+  const v = (hash: string, block: number) => addressTxView(ME, tx({ hash, blockNumber: block }))
+  const page = [{ hash: '0xB', blockNumber: '20' }, { hash: '0xc', blockNumber: '19' }]
+  const ids = (h: LiveHead) => [h.detached, h.rows.map(t => t.hash)]
+
+  it('adds the polled rows in a later block than the page, newest first, never one the page has', () => {
+    expect(ids(extendLive(page, EMPTY_HEAD, [v('0xe', 22), v('0xd', 21), v('0xb', 20), v('0xa', 18)]))).toEqual([false, ['0xe', '0xd']])
+    expect(extendLive([{ hash: '0xD', blockNumber: '20' }], EMPTY_HEAD, [v('0xd', 21)])).toBe(EMPTY_HEAD)
+  })
+
+  it('keeps rows a later poll has rolled past', () => {
+    const full = (from: number) => Array.from({ length: LIVE_TXS_ROWS }, (_, i) => v('0x' + (from - i), from - i))
+    const first = extendLive(page, EMPTY_HEAD, full(40))   // blocks 40..16: reaches back to the page's 20
+    expect(ids(first)).toEqual([false, Array.from({ length: 20 }, (_, i) => '0x' + (40 - i))])
+    const second = extendLive(page, first, full(50))       // blocks 50..26: reaches back to 40, the newest shown
+    expect(second.detached).toBe(false)
+    expect(second.rows.map(t => t.block)).toEqual(Array.from({ length: 30 }, (_, i) => 50 - i))
+  })
+
+  it('detaches to the newest window when a poll does not reach back to what is shown, or past the cap', () => {
+    const full = (from: number) => Array.from({ length: LIVE_TXS_ROWS }, (_, i) => v('0x' + (from - i), from - i))
+    const gap = extendLive(page, EMPTY_HEAD, full(100))     // blocks 100..76: nothing between 21 and 75 is known
+    expect(gap.detached).toBe(true)
+    expect(gap.rows.map(t => t.block)).toEqual(full(100).map(t => t.block))
+    expect(extendLive(page, gap, full(101)).rows[0].block).toBe(101)
+    expect(extendLive(page, EMPTY_HEAD, full(40), 10).detached).toBe(true)
+    // A short window is all the address has, so it always reaches back.
+    expect(extendLive(page, EMPTY_HEAD, [v('0xe', 90)]).detached).toBe(false)
+  })
+
+  it('changes nothing before the first poll, on an empty page, or past a malformed block', () => {
+    expect(extendLive(page, EMPTY_HEAD, null)).toBe(EMPTY_HEAD)
+    expect(extendLive([], EMPTY_HEAD, [v('0xe', 22)])).toBe(EMPTY_HEAD)
+    expect(extendLive([{ hash: '0xb', blockNumber: 'x' }], EMPTY_HEAD, [v('0xe', 22)])).toBe(EMPTY_HEAD)
+  })
+
+  it('polls as many rows as the page query returns', () => {
+    expect(LIVE_TXS_ROWS).toBe(PER_PAGE)
+  })
+})
+
+describe('IndexedSummary', () => {
+  const html = (over: Record<string, unknown>) => renderToStaticMarkup(createElement(IndexedSummary, { tx: addressTxView(ME, tx(over)) }))
+
+  it('says which way the tx went and links the other side', () => {
+    expect(html({})).toMatch(new RegExp(`^Received from <a [^>]*href="/address/${OTHER}"`))
+    expect(html({ fromAddress: ME, toAddress: OTHER })).toMatch(/^Sent to <a /)
+    expect(html({ fromAddress: ME, toAddress: null })).toBe('Contract creation')
   })
 })

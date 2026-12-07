@@ -7,6 +7,7 @@ import { formatNumber } from '@/lib/format'
 import { AddressLedger, AddressLedgerShell } from '@/components/tape/AddressLedger'
 import { PROVIDER_DETAIL_CLASS, TxnsTable } from './TxnsTable'
 import { toLedgerRows } from '@/lib/ledger'
+import { EMPTY_HEAD, extendLive, IndexedSummary, useLiveTxs, type LiveHead } from './LiveAddress'
 
 type HistoryResponse = {
   // HistoryRow, not ProviderTx: the route serves a reduced projection so a
@@ -32,6 +33,14 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
   const [loading, setLoading] = useState(true)
   const [cursor, setCursor] = useState<string | null>(null)
   const [activeCursor, setActiveCursor] = useState<string | null>(null)
+  // The page polls the address's newest indexed transactions (LiveAddress.tsx); the first page shows any newer than its own.
+  const indexed = useLiveTxs()
+  // Kept per history page (`of`): a new page (a cursor, First Page) starts over.
+  const [head, setHead] = useState<LiveHead & { of: HistoryResponse | null }>({ ...EMPTY_HEAD, of: null })
+  useEffect(() => {
+    if (!data || activeCursor) return
+    setHead(h => ({ ...extendLive(data.result, h.of === data ? h : EMPTY_HEAD, indexed), of: data }))
+  }, [data, activeCursor, indexed])
 
   useEffect(() => {
     setLoading(true)
@@ -77,6 +86,10 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
   }
 
   const txs = data.result
+  const live = !activeCursor && head.of === data ? head : EMPTY_HEAD
+  const fresh = live.rows
+  // Detached (LiveAddress.tsx: extendLive): the newest indexed page alone, so no gap shows above the provider's rows.
+  const shown = live.detached ? [] : txs
   const total = data.totalTxs ?? 0
 
   return (
@@ -98,7 +111,10 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
         </span>
       </div>
       <AddressLedger
-        rows={toLedgerRows(addr, txs.map(t => ({ time: t.blockTimestamp, fromAddress: t.fromAddress, toAddress: t.toAddress, value: t.value, category: t.category, possibleSpam: t.possibleSpam, block: t.blockNumber })))}
+        rows={toLedgerRows(addr, [
+          ...fresh.map(t => ({ time: new Date(t.t), fromAddress: t.from, toAddress: t.to, value: t.value, block: t.block, index: t.index })),
+          ...shown.map(t => ({ time: t.blockTimestamp, fromAddress: t.fromAddress, toAddress: t.toAddress, value: t.value, category: t.category, possibleSpam: t.possibleSpam, block: t.blockNumber })),
+        ])}
         currency={chainConfig.currency}
       />
       <div className="bg-card rounded-xl border border-hair overflow-hidden">
@@ -109,13 +125,16 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
             detailHeading="Summary"
             detailClass={PROVIDER_DETAIL_CLASS}
             unitInHeading
-            rows={txs.map((tx) => ({
-              hash: tx.hash,
-              timestamp: tx.blockTimestamp,
-              detail: tx.summary || tx.category,
-              value: tx.value,
-              faded: tx.possibleSpam,
-            }))}
+            rows={[
+              ...fresh.map((tx) => ({ hash: tx.hash, timestamp: tx.t, detail: <IndexedSummary tx={tx} />, value: tx.value })),
+              ...shown.map((tx) => ({
+                hash: tx.hash,
+                timestamp: tx.blockTimestamp,
+                detail: tx.summary || tx.category,
+                value: tx.value,
+                faded: tx.possibleSpam,
+              })),
+            ]}
           />
         </div>
       </div>
@@ -129,7 +148,7 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
             ← First Page
           </button>
         )}
-        {cursor && (
+        {cursor && !live.detached && (
           <button
             onClick={() => setActiveCursor(cursor)}
             className="rounded-[9px] border border-hair bg-card px-3 py-1 font-mono text-[12.5px] text-ink transition-colors hover:border-hair3"

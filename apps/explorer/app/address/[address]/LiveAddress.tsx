@@ -76,6 +76,53 @@ export function LiveBalance({ part, className }: { part: 'holds' | 'full' | 'usd
   return b.usd ? <dd className={className}>{b.usd}</dd> : null
 }
 
+/** The newest indexed transactions as last polled: null before the first answer, or outside a provider. */
+export function useLiveTxs(): AddressTxView[] | null {
+  return useContext(Live)?.txs ?? null
+}
+
+/** How many transactions each poll returns (lib/address-live.ts reads the page's PER_PAGE; a test pins the two equal). */
+export const LIVE_TXS_ROWS = 25
+
+/**
+ * The indexed transactions shown above a provider's history page (TxnsLazy.tsx), newest first. `detached`: a poll
+ * no longer reached back to the rows shown, so transactions may be missing between them; the view then shows only
+ * the newest polled page, as the local-index view does, and never a gap.
+ */
+export interface LiveHead { rows: AddressTxView[]; detached: boolean }
+
+export const EMPTY_HEAD: LiveHead = { rows: [], detached: false }
+
+/**
+ * `held` extended by a poll (`indexed`): its rows in a later block than everything shown (the history page and
+ * `held`) and not already shown. Rows a poll window has rolled past stay. The view detaches when the poll does not
+ * reach back to the newest row shown (more than a window arrived between polls) or `held` would pass `cap`.
+ */
+export function extendLive(
+  history: readonly { hash: string; blockNumber: string | number }[],
+  held: LiveHead,
+  indexed: readonly AddressTxView[] | null,
+  cap = 500,
+): LiveHead {
+  if (!indexed || indexed.length === 0 || history.length === 0) return held
+  if (held.detached) return { rows: [...indexed], detached: true }
+  // A malformed block makes `top` NaN, and nothing compares greater: no rows rather than wrong ones.
+  const top = Math.max(held.rows[0]?.block ?? 0, history.reduce((m, r) => Math.max(m, Number(r.blockNumber)), 0))
+  const seen = new Set([...history.map(r => r.hash.toLowerCase()), ...held.rows.map(t => t.hash.toLowerCase())])
+  const fresh = indexed.filter(t => t.block > top && !seen.has(t.hash.toLowerCase()))
+  if (fresh.length === 0) return held
+  // A short window is every indexed row of the address, so it reaches back whatever its blocks.
+  const reaches = indexed.length < LIVE_TXS_ROWS || indexed[indexed.length - 1].block <= top
+  if (!reaches || held.rows.length + fresh.length > cap) return { rows: [...indexed], detached: true }
+  return { rows: [...fresh, ...held.rows], detached: false }
+}
+
+/** An indexed transaction in the provider view's Summary column: which way it went, the other side linked. */
+export function IndexedSummary({ tx }: { tx: AddressTxView }) {
+  if (!tx.other) return <>Contract creation</>
+  return <>{tx.out ? 'Sent to ' : 'Received from '}<ListAddressLink a={tx.other} /></>
+}
+
 /**
  * The Transactions tab from the local index: the ledger and the table, newest first. `live` (page 1) follows the
  * provider's newest rows; otherwise the page's `initial` rows hold still.
