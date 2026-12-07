@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BlockTapeView } from '@/components/home/BlockTape'
-import { publishLiveLatest } from '@/lib/live-latest'
+import { publishLiveLatest, publishLiveTx24h } from '@/lib/live-latest'
 import { enqueue, initLive, LIVE_POLL_MS, release, releaseStep, type LiveTape } from '@/lib/live-tape'
 import { decodeTape, type TapeTuple } from '@/lib/tape'
 
@@ -72,8 +72,12 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
       try {
         const res = await fetch('/api/tape', { cache: 'no-store' })
         if (res.ok) {
-          const body: { tape?: string } = await res.json()
-          if (!stopped && body.tape) take(decodeTape(body.tape))
+          const body: { tape?: string; tx24h?: number | null } = await res.json()
+          if (!stopped && body.tape) {
+            const tuples = decodeTape(body.tape)
+            take(tuples)
+            if (typeof body.tx24h === 'number' && tuples.length) publishLiveTx24h(Math.max(...tuples.map(b => b[0])), body.tx24h)
+          }
         }
       } catch {
         // Offline or a deploy swap: the tape holds still and the next poll tries again.

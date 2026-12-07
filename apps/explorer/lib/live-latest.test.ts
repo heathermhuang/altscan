@@ -17,3 +17,20 @@ describe('live latest block store', () => {
     expect(getLiveLatest()?.[0]).toBe(11)
   })
 })
+
+describe('live 24h transaction count', () => {
+  it('takes a count for the same or a newer block and drops one for an older block', async () => {
+    const { getLiveTx24h, publishLiveTx24h, subscribeLiveLatest } = await import('@/lib/live-latest')
+    const fn = vi.fn()
+    const off = subscribeLiveLatest(fn)
+    publishLiveTx24h(100, 5000)
+    expect(getLiveTx24h()).toBe(5000)
+    publishLiveTx24h(99, 4000) // an instance one block behind
+    expect(getLiveTx24h()).toBe(5000)
+    publishLiveTx24h(100, 5000)
+    publishLiveTx24h(101, 4990) // a rolling window can go down
+    expect(getLiveTx24h()).toBe(4990)
+    expect(fn).toHaveBeenCalledTimes(2)
+    off()
+  })
+})
