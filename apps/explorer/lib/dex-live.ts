@@ -5,12 +5,12 @@ import { dexLegend, dexStripTiles, dexSummary, type DexSwap } from '@/lib/dex-si
 import { timeAgo, tokenTextOr, tokenUnit, UNKNOWN_TOKEN } from '@/lib/format'
 import { legAmount } from '@/lib/token-units'
 import { lookalikeOf } from '@/lib/lookalike'
-import { shortHash, shortenAddress, toChecksumAddress } from '@/lib/address-display'
-import { getAddressLabel } from '@/lib/known-addresses'
+import { shortHash, shortenAddress } from '@/lib/address-display'
+import { listAddress } from '@/lib/list-address'
 import { chainConfig } from '@/lib/chain'
 import { withTimeout } from '@/lib/with-timeout'
 import { freshFor } from '@/lib/live-lists'
-import type { DexAddress, DexLeg, DexRowView, LiveDex } from '@/components/dex/DexTradesView'
+import type { DexLeg, DexRowView, LiveDex } from '@/components/dex/DexTradesView'
 
 // /dex's strip and trades table in the form components/dex/DexTradesView.tsx draws them. Built here for the page's
 // render (from its cached trades) and each /api/dex answer (from a fresh query), so the two cannot format a trade
@@ -24,12 +24,6 @@ export type DexTradeSource = Omit<DexSwap, 'id'> & {
   maker: string
   blockNumber: number
   timestamp: Date | string
-}
-
-/** An address as AddressLink draws it in a list: its label, else the short checksummed form, the full one on hover. */
-function addressView(address: string): DexAddress {
-  const label = getAddressLabel(address)
-  return { href: `/address/${address.toLowerCase()}`, text: label ?? shortenAddress(address), title: toChecksumAddress(address), mono: !label }
 }
 
 export function liveDexFrom(trades: readonly DexTradeSource[], tokens: readonly TokenMeta[], nativeUsd: number | null, now = Date.now()): LiveDex {
@@ -59,8 +53,8 @@ export function liveDexFrom(trades: readonly DexTradeSource[], tokens: readonly 
       txHash: t.txHash,
       hashText: shortHash(t.txHash),
       dex: t.dex,
-      pair: addressView(t.pairAddress),
-      maker: addressView(t.maker),
+      pair: listAddress(t.pairAddress),
+      maker: listAddress(t.maker),
       in: leg(t.tokenIn, t.amountIn),
       out: leg(t.tokenOut, t.amountOut),
       t: at.getTime(),

@@ -1,13 +1,12 @@
-import { fetchWhales, rankingNote, type WhalePeriod } from '@/lib/whales'
-import { timeAgo, formatCompactUsd, formatTokenAmount } from '@/lib/format'
-import { LiveAge } from '@/components/tx/LiveAge'
+import { fetchWhales, parseWhalePeriod, rankingNote, type WhalePeriod } from '@/lib/whales'
+import { liveWhalesFrom } from '@/lib/whales-live'
+import { formatTokenAmount } from '@/lib/format'
 import Link from 'next/link'
 import { chainConfig } from '@/lib/chain'
 import { BreadcrumbJsonLd } from '@/components/seo/Breadcrumbs'
 import { AdReserve } from '@/components/ads/AdReserve'
 import type { Metadata } from 'next'
-import { AddressLink } from '@/components/ui/AddressLink'
-import { shortHash } from '@/lib/address-display'
+import { LiveWhalesTable } from '@/components/whales/LiveWhalesTable'
 
 export const revalidate = 300
 
@@ -45,10 +44,7 @@ export default async function WhalesPage({
 }: {
   searchParams: Promise<{ period?: string }>
 }) {
-  const { period: periodParam } = await searchParams
-  const period = (['1h', '24h', '7d', 'all'].includes(periodParam ?? '')
-    ? periodParam
-    : '24h') as WhalePeriod
+  const period = parseWhalePeriod((await searchParams).period)
 
   // Thresholds and tracked tokens are per-chain config. They used to be two
   // `Record<string, …>` maps indexed by `chainConfig.key` with no guard, so a
@@ -56,7 +52,8 @@ export default async function WhalesPage({
   const { nativeMinWei, wrapped, stablecoins } = chainConfig.whales
   const tokenFilters = [wrapped, ...stablecoins]
 
-  const { rows: whales, nativeUsd, degraded } = await fetchWhales(period, nativeMinWei, tokenFilters)
+  const ranking = await fetchWhales(period, nativeMinWei, tokenFilters)
+  const { nativeUsd } = ranking
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8">
@@ -95,80 +92,15 @@ export default async function WhalesPage({
         ))}
       </div>
 
-      {degraded && whales.length > 0 && (
-        <p className="mb-3 rounded-xl border border-hair border-l-[3px] border-l-warn bg-card px-4 py-3 text-sm text-ink2">
-          Showing partial results — one data source is unavailable.
-        </p>
-      )}
-
-      {/* Table */}
-      <div className="bg-card rounded-xl border border-hair overflow-hidden">
-        <div className="overflow-x-auto">
-        <table className="dt">
-          <caption className="sr-only">Large transfers on {chainConfig.name} — {PERIOD_CAPTIONS[period]}</caption>
-          <thead>
-            <tr>
-              <th scope="col" className="hidden sm:table-cell">Age</th>
-              <th scope="col">Tx Hash</th>
-              <th scope="col">From</th>
-              <th scope="col" className="hidden sm:table-cell">To</th>
-              <th scope="col" className="text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {whales.map((w, i) => {
-              // w.decimals is resolved from the token's contract address (6 for ETH's stablecoins, 18 elsewhere).
-              const displayAmount = formatTokenAmount(w.value, w.decimals, 2)
-              const symbol = w.tokenSymbol ?? chainConfig.currency
-
-              return (
-                <tr key={`${w.hash}-${w.transferType}-${i}`}>
-                  <td className="text-mut whitespace-nowrap hidden sm:table-cell">
-                    <LiveAge at={new Date(w.timestamp).getTime()} initial={timeAgo(w.timestamp)} />
-                  </td>
-                  <td className="whitespace-nowrap">
-                    <Link href={`/tx/${w.hash}`} className="text-acc-ink hover:underline">
-                      {shortHash(w.hash)}
-                    </Link>
-                  </td>
-                  <td>
-                    <AddressLink address={w.fromAddress} />
-                  </td>
-                  <td className="hidden sm:table-cell">
-                    {w.toAddress ? (
-                      <AddressLink address={w.toAddress} />
-                    ) : (
-                      <span className="text-mut">Contract Create</span>
-                    )}
-                  </td>
-                  <td className="font-semibold text-right">
-                    {displayAmount}{' '}
-                    <span className="text-mut font-normal text-xs">{symbol}</span>
-                    <span className="block whitespace-nowrap text-mut font-normal text-xs">
-                      {w.usd === null ? 'no price' : `≈ ${formatCompactUsd(w.usd)}`}
-                    </span>
-                  </td>
-                </tr>
-              )
-            })}
-            {whales.length === 0 && (
-              <tr>
-                <td colSpan={5} className="py-8 text-center font-sans">
-                  {degraded ? (
-                    <>
-                      <p className="text-ink2">Couldn&rsquo;t load whale transfers right now.</p>
-                      <p className="text-mut text-xs mt-1">This is a problem on our side, not an empty market. Try again shortly.</p>
-                    </>
-                  ) : (
-                    <p className="text-mut">No large transfers found for this time period.</p>
-                  )}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        </div>
-      </div>
+      {/* The ranking is a cached snapshot retaken every few minutes; an open page picks up each new one. Keyed by
+          period: a period link keeps this component mounted, and it must start from that period's ranking, not
+          hold the last one's. */}
+      <LiveWhalesTable
+        key={period}
+        initial={liveWhalesFrom(ranking)}
+        period={period}
+        caption={`Large transfers on ${chainConfig.name} — ${PERIOD_CAPTIONS[period]}`}
+      />
 
       {/* After the table, so on a phone the transfers come first. The placement id is the settings key and keeps its name. */}
       <AdReserve

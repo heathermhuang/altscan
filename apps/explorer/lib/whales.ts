@@ -33,6 +33,11 @@ import { withTimeout } from './with-timeout'
 
 export type WhalePeriod = '1h' | '24h' | '7d' | 'all'
 
+/** A `?period=` value as /whales and /api/whales read it: any other (or none) is '24h'. */
+export function parseWhalePeriod(param: string | null | undefined): WhalePeriod {
+  return (['1h', '24h', '7d', 'all'] as const).find(p => p === param) ?? '24h'
+}
+
 type TokenFilter = {
   address: string
   minValue: string
@@ -455,15 +460,15 @@ export async function queryWhales(
  *  page words its ranking note from it (`rankingNote`) instead of always claiming a live price.
  *  Every field is a string, a number or null: no BigInt, which would make Next's cache write throw. */
 const fetchWhalesCached = createPageCache(
-  // 'whales-usd-v2', not 'whales-usd': the value keeps its shape (rows with `decimals` and `usd`, `nativeUsd`,
-  // `degraded`) but the candidate set changed, because each token now also contributes its largest whale-size
-  // transfers. Next keys an entry by this name alone and the incremental cache outlives a deploy, so under the old
-  // name the first visitors after this one would be served the old, newest-25-only ranking for up to a revalidate window.
-  'whales-usd-v2',
+  // 'whales-usd-v3', not 'whales-usd-v2': the value gained `at`, when the ranking was taken, which the live page
+  // orders snapshots by (two web instances can each hold a different one). Next keys an entry by this name alone and
+  // the incremental cache outlives a deploy, so under the old name the first reads after this deploy would get a value
+  // with no `at`. (v2 before it: each token began contributing its largest whale-size transfers.)
+  'whales-usd-v3',
   WHALES_REVALIDATE_SECONDS,
   async (period: WhalePeriod, minNativeWei: string, filters: readonly TokenFilter[]) => {
     const { rows, nativeUsd, degraded } = await queryWhales(period, minNativeWei, filters)
-    return { rows: rows.map(r => ({ ...r, timestamp: r.timestamp.toISOString() })), nativeUsd, degraded }
+    return { rows: rows.map(r => ({ ...r, timestamp: r.timestamp.toISOString() })), nativeUsd, degraded, at: Date.now() }
   },
 )
 
@@ -471,11 +476,12 @@ export async function fetchWhales(
   period: WhalePeriod,
   minNativeWei: string,
   filters: readonly TokenFilter[],
-): Promise<WhaleFetch> {
+): Promise<WhaleFetch & { at: number }> {
   const cached = await fetchWhalesCached(period, minNativeWei, filters)
   return {
     rows: cached.rows.map((r) => ({ ...r, timestamp: new Date(r.timestamp) })),
     nativeUsd: cached.nativeUsd,
     degraded: cached.degraded,
+    at: cached.at,
   }
 }

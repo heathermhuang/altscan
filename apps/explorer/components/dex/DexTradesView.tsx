@@ -2,12 +2,10 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { TileStrip } from '@/components/tape/TileStrip'
 import { LookalikeBadge } from '@/components/ui/LookalikeBadge'
+import { ListAddressLink, type ListAddress } from '@/components/ui/ListAddressLink'
 import { timeAgo } from '@/lib/time-ago'
 import type { Lookalike } from '@/lib/lookalike-note'
 import type { StripTile } from '@/lib/tape'
-
-/** An address as AddressLink draws it in a list (lib/dex-live.ts works it out on the server). */
-export interface DexAddress { href: string; text: string; title: string; mono: boolean }
 
 /** One side of a swap: the amount ("—" for unknown decimals), the symbol ('' for no metadata) and any lookalike flag. */
 export interface DexLeg { amount: string; symbol: string; lookalike: Lookalike | null }
@@ -17,8 +15,8 @@ export interface DexRowView {
   txHash: string
   hashText: string
   dex: string
-  pair: DexAddress
-  maker: DexAddress
+  pair: ListAddress
+  maker: ListAddress
   in: DexLeg
   out: DexLeg
   /** The trade's time, ms. */
@@ -35,15 +33,6 @@ export interface LiveDex {
   n: number
   rows: DexRowView[]
   strip: { tiles: StripTile[]; legend: string; summary: string } | null
-}
-
-function Addr({ a }: { a: DexAddress }) {
-  // AddressLink's markup: it never prefetches (the edge challenges /address/).
-  return (
-    <Link href={a.href} prefetch={false} title={a.title} className={`text-acc-ink hover:underline ${a.mono ? 'font-mono' : ''} `}>
-      {a.text}
-    </Link>
-  )
 }
 
 function Leg({ leg }: { leg: DexLeg }) {
@@ -112,10 +101,10 @@ export function DexTradesView({ data, chainName, empty, above, below, now = null
                     </Link>
                   </td>
                   <td className="text-ink2 hidden sm:table-cell">{t.dex}</td>
-                  <td className="hidden sm:table-cell"><Addr a={t.pair} /></td>
+                  <td className="hidden sm:table-cell"><ListAddressLink a={t.pair} /></td>
                   <Leg leg={t.in} />
                   <Leg leg={t.out} />
-                  <td className="hidden sm:table-cell"><Addr a={t.maker} /></td>
+                  <td className="hidden sm:table-cell"><ListAddressLink a={t.maker} /></td>
                   <td className="text-mut hidden sm:table-cell">{now === null ? t.ago : timeAgo(new Date(t.t), now)}</td>
                 </tr>
               ))}
