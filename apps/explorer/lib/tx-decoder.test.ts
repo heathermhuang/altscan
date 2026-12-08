@@ -93,6 +93,14 @@ describe('decodeTx swap detection', () => {
     })
   })
 
+  // It said "Contract interaction (no data)" for a zero-value send to a plain wallet (BNB tx 0xbfd7cf7a…, whose
+  // recipient has no code). The decoder cannot see the recipient's code, and a methodId is also absent for
+  // calldata under four bytes, so neither "contract" nor "no data" was known: say only what happened.
+  it('describes a zero-value send with no method as a 0 send, not a contract interaction', () => {
+    const out = decodeTx({ ...base, methodId: null }, [], 'BNB')
+    expect(out).toEqual({ summary: `Sent 0 BNB to ${base.toAddress.slice(0, 12)}…`, type: 'transfer' })
+  })
+
   it('falls back to a contract call rather than inventing a description', () => {
     const out = decodeTx(base, [], 'ETH')
     expect(out.type).toBe('contract_call')
