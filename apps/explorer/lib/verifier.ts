@@ -22,6 +22,11 @@ type VerifierChain = Pick<ChainConfig, 'chainId' | 'name'>
  * `fields=compilation` adds `compilation.compilerVersion` (e.g. "0.4.18+commit.9cf6e910").
  * That is the ONLY trustworthy compiler version for a verified contract: callers must store
  * it, never a value the HTTP client supplied.
+ *
+ * `abi` and `sources` are asked for too: without them a verified contract was saved with neither,
+ * so the address page's Code and Read views never filled. Each is null when Sourcify's answer is
+ * not usable or is over MAX_STORED_BYTES (verify takes any Sourcify-verified address, so an outsider
+ * chooses what gets stored); the contract stays verified either way.
  */
 export async function checkSourcify(address: string, chainId: number): Promise<{
   verified: boolean
@@ -29,13 +34,16 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
   source?: string
   /** Sourcify's compiler version for the verified contract; null when it reports none. */
   compilerVersion?: string | null
+  abi?: unknown[] | null
+  /** The source files, one as it is, several each under a `// File: <path>` line; null when none is usable. */
+  sourceCode?: string | null
 }> {
   // The address goes into the request path, so nothing but an address reaches it, whatever a
   // future caller forgot to check: `../` would walk to another endpoint on sourcify.dev.
   if (!isHexAddress(address) || !Number.isSafeInteger(chainId)) return { verified: false }
   try {
     const response = await axios.get(`${SOURCIFY_BASE}/v2/contract/${chainId}/${address}`, {
-      params: { fields: 'compilation' },
+      params: { fields: 'compilation,abi,sources' },
       timeout: 5000,
       // 404 is Sourcify's answer for "not verified"; anything else non-200 is a real failure.
       validateStatus: (status) => status === 200 || status === 404,
@@ -45,8 +53,11 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
     const match = response.data?.match
     const reported = response.data?.compilation?.compilerVersion
     const compilerVersion = typeof reported === 'string' && reported !== '' ? reported : null
-    if (match === 'exact_match') return { verified: true, match: 'full', source: 'full', compilerVersion }
-    if (match === 'match') return { verified: true, match: 'partial', source: 'partial', compilerVersion }
+    const abi = readAbi(response.data?.abi)
+    const fqn = response.data?.compilation?.fullyQualifiedName
+    const sourceCode = readSources(response.data?.sources, typeof fqn === 'string' ? fqn.slice(0, fqn.lastIndexOf(':')) : null)
+    if (match === 'exact_match') return { verified: true, match: 'full', source: 'full', compilerVersion, abi, sourceCode }
+    if (match === 'match') return { verified: true, match: 'partial', source: 'partial', compilerVersion, abi, sourceCode }
     return { verified: false }
   } catch (e) {
     swallow('verify/sourcify', e)
@@ -54,14 +65,36 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
   }
 }
 
+const MAX_STORED_BYTES = 1_000_000
+
+function readAbi(abi: unknown): unknown[] | null {
+  if (!Array.isArray(abi)) return null
+  return JSON.stringify(abi).length > MAX_STORED_BYTES ? null : abi
+}
+
+/** @param mainPath the compiled contract's own file (from compilation.fullyQualifiedName), kept alone when all are too big. */
+function readSources(sources: unknown, mainPath: string | null): string | null {
+  if (typeof sources !== 'object' || sources === null) return null
+  const files = Object.entries(sources as Record<string, { content?: unknown }>)
+    .filter((e): e is [string, { content: string }] => typeof e[1]?.content === 'string')
+    // The contract's own file first: the page shows only the start of the source.
+    .sort(([a], [b]) => Number(b === mainPath) - Number(a === mainPath))
+  if (files.length === 0) return null
+  const join = (fs: typeof files) => fs.map(([path, f]) => `// File: ${path}\n${f.content}`).join('\n\n')
+  const code = files.length === 1 ? files[0][1].content : join(files)
+  if (code.length <= MAX_STORED_BYTES) return code
+  const main = files.filter(([path]) => path === mainPath)
+  return main.length === 1 && join(main).length <= MAX_STORED_BYTES ? join(main) : null
+}
+
 export async function triggerSourcifyVerification(
   address: string,
   chain: VerifierChain,
-): Promise<{ success: boolean; compilerVersion?: string | null; error?: string }> {
+): Promise<{ success: boolean; compilerVersion?: string | null; abi?: unknown[] | null; sourceCode?: string | null; error?: string }> {
   // POST to Sourcify is complex (requires source files), so for our purposes:
   // Just check if already verified and return the status
   const result = await checkSourcify(address, chain.chainId)
-  if (result.verified) return { success: true, compilerVersion: result.compilerVersion ?? null }
+  if (result.verified) return { success: true, compilerVersion: result.compilerVersion ?? null, abi: result.abi ?? null, sourceCode: result.sourceCode ?? null }
   return {
     success: false,
     error: `Contract source not found on Sourcify for ${chain.name} (chain ID ${chain.chainId}). Upload source files to sourcify.dev first.`,

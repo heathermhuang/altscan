@@ -60,6 +60,17 @@ const sourcifyVerified = (compilation?: unknown) => ({
   data: { match: 'match', chainId: '1', address: ADDRESS, ...(compilation === undefined ? {} : { compilation }) },
 })
 
+describe('POST /api/v1/verify saves the ABI and source Sourcify returns', () => {
+  // Without them the address page's Code and Read views stayed empty after a successful verification.
+  it('in the insert and in the update of a contract verified before', async () => {
+    const abi = [{ type: 'function', name: 'transfer' }]
+    h.get.mockResolvedValue({ status: 200, data: { match: 'match', abi, sources: { 'T.sol': { content: 'contract T {}' } }, compilation: { compilerVersion: SOURCIFY_VERSION } } })
+    expect((await post({ address: ADDRESS })).status).toBe(200)
+    expect(h.inserted[0]).toMatchObject({ abi, sourceCode: 'contract T {}' })
+    expect(h.updated[0]).toMatchObject({ abi, sourceCode: 'contract T {}' })
+  })
+})
+
 describe('POST /api/v1/verify persists Sourcify\'s compiler version, never the request\'s', () => {
   it('stores Sourcify\'s value in the insert and the conflict update when the request sends a different one', async () => {
     h.get.mockResolvedValue(sourcifyVerified({ compilerVersion: SOURCIFY_VERSION }))

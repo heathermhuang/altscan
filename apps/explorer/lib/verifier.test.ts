@@ -48,15 +48,63 @@ describe('checkSourcify', () => {
 
   it('maps exact_match to full and match to partial', async () => {
     get.mockResolvedValueOnce(verified('exact_match', 1))
-    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'full', source: 'full', compilerVersion: COMPILER })
+    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'full', source: 'full', compilerVersion: COMPILER, abi: null, sourceCode: null })
     get.mockResolvedValueOnce(verified('match', 1))
-    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'partial', source: 'partial', compilerVersion: COMPILER })
+    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'partial', source: 'partial', compilerVersion: COMPILER, abi: null, sourceCode: null })
   })
 
-  it('asks Sourcify for the compilation block, the only source of the compiler version', async () => {
+  // It used to ask for the compilation block only, so a verified contract was saved with no ABI and no
+  // source: the page's Code and Read views never filled, and every ABI-based risk check said "not checked".
+  it('asks Sourcify for the compilation block (the only trustworthy compiler version), the ABI and the sources', async () => {
     get.mockResolvedValue(verified('match', 1))
     await checkSourcify(ETH_USDT, 1)
-    expect(get.mock.calls[0][1].params).toEqual({ fields: 'compilation' })
+    expect(get.mock.calls[0][1].params).toEqual({ fields: 'compilation,abi,sources' })
+  })
+
+  const ABI = [{ type: 'function', name: 'transfer', inputs: [], outputs: [], stateMutability: 'nonpayable' }]
+  const withBody = (extra: Record<string, unknown>) => {
+    const r = verified('match', 1)
+    return { ...r, data: { ...r.data, ...extra } }
+  }
+
+  it('returns the ABI, and a single source file as it is', async () => {
+    get.mockResolvedValue(withBody({ abi: ABI, sources: { 'TetherToken.sol': { content: 'contract TetherToken {}' } } }))
+    await expect(checkSourcify(ETH_USDT, 1)).resolves.toMatchObject({ abi: ABI, sourceCode: 'contract TetherToken {}' })
+  })
+
+  it('joins several source files, each under its path', async () => {
+    get.mockResolvedValue(withBody({ abi: ABI, sources: { 'A.sol': { content: 'contract A {}' }, 'lib/B.sol': { content: 'contract B {}' } } }))
+    expect((await checkSourcify(ETH_USDT, 1)).sourceCode).toBe('// File: A.sol\ncontract A {}\n\n// File: lib/B.sol\ncontract B {}')
+  })
+
+  // The page shows the first 2,000 characters, so the contract's own file goes first (Router's first was a library).
+  it('puts the compiled contract\'s own file first', async () => {
+    get.mockResolvedValue(withBody({
+      compilation: { compilerVersion: COMPILER, fullyQualifiedName: 'Router.sol:Router' },
+      sources: { 'lib/Lib.sol': { content: 'library L {}' }, 'Router.sol': { content: 'contract Router {}' } },
+    }))
+    expect((await checkSourcify(ETH_USDT, 1)).sourceCode).toBe('// File: Router.sol\ncontract Router {}\n\n// File: lib/Lib.sol\nlibrary L {}')
+  })
+
+  // Uniswap V3's factory has 390 files and 2 MB on Sourcify: over the cap, the contract's own file is kept.
+  it('keeps only the compiled contract\'s own file when all of them are over 1 MB', async () => {
+    get.mockResolvedValue(withBody({
+      compilation: { compilerVersion: COMPILER, fullyQualifiedName: 'contracts/Factory.sol:Factory' },
+      sources: { 'contracts/Factory.sol': { content: 'contract Factory {}' }, 'lib/Big.sol': { content: 'x'.repeat(1_000_001) } },
+    }))
+    expect((await checkSourcify(ETH_USDT, 1)).sourceCode).toBe('// File: contracts/Factory.sol\ncontract Factory {}')
+  })
+
+  it.each([
+    ['an ABI that is not an array', { abi: { type: 'function' } }, 'abi'],
+    ['sources with no content', { sources: { 'A.sol': { keccak256: '0x' } } }, 'sourceCode'],
+    ['sources over 1 MB', { sources: { 'A.sol': { content: 'x'.repeat(1_000_001) } } }, 'sourceCode'],
+    ['an ABI over 1 MB', { abi: [{ type: 'function', name: 'x'.repeat(1_000_001) }] }, 'abi'],
+  ])('keeps the contract verified, with that part null, for %s', async (_label, extra, field) => {
+    get.mockResolvedValue(withBody(extra))
+    const r = await checkSourcify(ETH_USDT, 1)
+    expect(r.verified).toBe(true)
+    expect(r[field as 'abi' | 'sourceCode']).toBeNull()
   })
 
   it('returns compilerVersion exactly as Sourcify reports it', async () => {
@@ -105,12 +153,12 @@ describe('checkSourcify', () => {
 describe('triggerSourcifyVerification', () => {
   it('succeeds with compilerVersion null when Sourcify reports none', async () => {
     get.mockResolvedValue(verified('match', 1, NO_COMPILATION))
-    await expect(triggerSourcifyVerification(ETH_USDT, CHAINS[0])).resolves.toEqual({ success: true, compilerVersion: null })
+    await expect(triggerSourcifyVerification(ETH_USDT, CHAINS[0])).resolves.toEqual({ success: true, compilerVersion: null, abi: null, sourceCode: null })
   })
 
   it.each(CHAINS)('looks up chain $chainId and succeeds when Sourcify has the contract', async (chain) => {
     get.mockResolvedValue(verified('match', chain.chainId))
-    await expect(triggerSourcifyVerification(ETH_USDT, chain)).resolves.toEqual({ success: true, compilerVersion: COMPILER })
+    await expect(triggerSourcifyVerification(ETH_USDT, chain)).resolves.toEqual({ success: true, compilerVersion: COMPILER, abi: null, sourceCode: null })
     expect(get.mock.calls[0][0]).toContain(`/v2/contract/${chain.chainId}/`)
   })
 

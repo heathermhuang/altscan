@@ -56,6 +56,9 @@ export async function POST(request: Request) {
           bytecode: '0x',
           verifySource: 'sourcify',
           compilerVersion: result.compilerVersion ?? null,
+          // Without these the page's Code and Read views stayed empty after a successful verification.
+          abi: result.abi ?? null,
+          sourceCode: result.sourceCode ?? null,
           verifiedAt: new Date(),
         })
         .onConflictDoUpdate({
@@ -63,6 +66,8 @@ export async function POST(request: Request) {
           set: {
             verifySource: 'sourcify',
             compilerVersion: result.compilerVersion ?? null,
+            abi: result.abi ?? null,
+            sourceCode: result.sourceCode ?? null,
             verifiedAt: new Date(),
           },
         })
