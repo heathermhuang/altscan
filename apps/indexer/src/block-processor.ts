@@ -1,12 +1,13 @@
 import { getChainConfig } from '@altscan/chain-config'
 import { decodeV2Swap, resolveV2Pair, SWAP_V2_TOPIC, V2_FACTORIES, type V2Pair, type V2PairReader } from './dex-swap'
 import { indexerConfig } from './config-instance'
-import { JsonRpcProvider, AbiCoder, Contract, id as keccak256id, isError } from 'ethers'
+import { JsonRpcProvider, Contract, isError } from 'ethers'
 import { sql } from 'drizzle-orm'
 import { getDb, schema, dbErrorMessage, unwrapDbError, isDeadlock, SQL_BATCH_CHUNK } from './db'
 import { ASYNC_TT_WRITER, enqueueTransferWrite, type TokenTransferRow } from './transfer-writer'
 import { enqueueAddressActivity } from './address-activity'
 import { fetchBlockReceipts, type NormalizedLog, type NormalizedReceipt } from './receipts'
+import { decodeTransferLog, isTransferTopic } from './transfer-log'
 import { withTimeout } from './rpc-failover'
 import { notifyWebhooks } from './webhook-notifier'
 import { safeRpcError } from './provider'
@@ -16,13 +17,10 @@ import { boundedRead, createLimiter, PAIR_RESOLVE_PER_BLOCK, POST_WRITE_CONCURRE
 import { fetchBlockTraces, MAX_TRACE_ADDRESS_LEN, prepareInternalTxRows, type InternalTxRow, type RawTraceTx } from './internal-tx'
 
 // ── Topic signatures ────────────────────────────────────────────────
-const TRANSFER_TOPIC = keccak256id('Transfer(address,address,uint256)')
-const TRANSFER_SINGLE_TOPIC = keccak256id('TransferSingle(address,address,address,uint256,uint256)')
 // Every V2-shaped swap is recorded under the chain's best-known AMM: "PancakeSwap
 // V2" on BNB, "Uniswap V2" on Ethereum. It was hard-coded to PancakeSwap, which
 // would have labelled every Ethereum trade as a BNB Chain DEX.
 
-const abi = AbiCoder.defaultAbiCoder()
 
 // ── Per-phase profiling (opt-in) ─────────────────────────────────────
 // Enable with PROFILE_BLOCKS=N (e.g. 30) — logs a phase breakdown every
@@ -669,7 +667,7 @@ async function processReceiptsBatch(
   for (const { txHash, receipt } of receipts) {
     for (const log of receipt.logs) {
       const topic0 = log.topics[0]
-      if (topic0 === TRANSFER_TOPIC || topic0 === TRANSFER_SINGLE_TOPIC) {
+      if (isTransferTopic(topic0)) {
         transferLogs.push({ txHash, log })
       } else if (topic0 === SWAP_V2_TOPIC) {
         dexSwapLogs.push({ txHash, log })
@@ -683,52 +681,25 @@ async function processReceiptsBatch(
     const tokensToEnsure = new Map<string, 'BEP20' | 'BEP721' | 'BEP1155'>()
 
     for (const { txHash, log } of transferLogs) {
-      try {
-        const topic0 = log.topics[0]
-        let from: string, to: string, value: bigint, tokenId: bigint | null = null
-        let tokenType: 'BEP20' | 'BEP721' | 'BEP1155'
+      const decoded = decodeTransferLog(log)
+      if (!decoded) continue
+      const { tokenType, from, to, value, tokenId } = decoded
+      const tokenAddress = log.address.toLowerCase()
+      rows.push({
+        txHash,
+        logIndex: log.index,
+        tokenAddress,
+        fromAddress: from.toLowerCase(),
+        toAddress: to.toLowerCase(),
+        value: value.toString(),
+        tokenId: tokenId?.toString() ?? null,
+        blockNumber,
+        timestamp,
+        tokenType,
+      })
 
-        if (topic0 === TRANSFER_TOPIC && log.topics.length === 3) {
-          tokenType = 'BEP20'
-          from = '0x' + log.topics[1].slice(26)
-          to = '0x' + log.topics[2].slice(26)
-          value = abi.decode(['uint256'], log.data)[0] as bigint
-        } else if (topic0 === TRANSFER_TOPIC && log.topics.length === 4) {
-          tokenType = 'BEP721'
-          from = '0x' + log.topics[1].slice(26)
-          to = '0x' + log.topics[2].slice(26)
-          tokenId = BigInt(log.topics[3])
-          value = 1n
-        } else if (topic0 === TRANSFER_SINGLE_TOPIC) {
-          tokenType = 'BEP1155'
-          from = '0x' + log.topics[2].slice(26)
-          to = '0x' + log.topics[3].slice(26)
-          const decoded = abi.decode(['uint256', 'uint256'], log.data)
-          tokenId = decoded[0] as bigint
-          value = decoded[1] as bigint
-        } else {
-          continue
-        }
-
-        const tokenAddress = log.address.toLowerCase()
-        rows.push({
-          txHash,
-          logIndex: log.index,
-          tokenAddress,
-          fromAddress: from.toLowerCase(),
-          toAddress: to.toLowerCase(),
-          value: value.toString(),
-          tokenId: tokenId?.toString() ?? null,
-          blockNumber,
-          timestamp,
-          tokenType,
-        })
-
-        if (!tokenCache.has(tokenAddress) && !tokensToEnsure.has(tokenAddress)) {
-          tokensToEnsure.set(tokenAddress, tokenType)
-        }
-      } catch {
-        // Skip malformed logs
+      if (!tokenCache.has(tokenAddress) && !tokensToEnsure.has(tokenAddress)) {
+        tokensToEnsure.set(tokenAddress, tokenType)
       }
     }
 
