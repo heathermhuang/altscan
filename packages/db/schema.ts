@@ -354,6 +354,8 @@ export const backfillAddressTxs = pgTable('backfill_address_txs', {
   category:       varchar('category', { length: 64 }),
   summary:        text('summary'),
   possibleSpam:   boolean('possible_spam').notNull().default(false),
+  /** The transaction reverted. NULL = the provider did not say (every row cached before the column existed). */
+  failed:         boolean('failed'),
 }, (t) => ({
   pk:      primaryKey({ columns: [t.address, t.txHash] }),
   addrIdx: index('backfill_address_txs_addr_block_idx').on(t.address, t.blockNumber),

@@ -148,6 +148,7 @@ type HistoryInsertRow = {
   category: string | null
   summary: string | null
   possibleSpam: boolean
+  failed: boolean | null
 }
 
 export function mapHistoryRows(address: string, txs: ProviderTx[]): HistoryInsertRow[] {
@@ -167,6 +168,7 @@ export function mapHistoryRows(address: string, txs: ProviderTx[]): HistoryInser
     category: sanitizeNullableText(t.category, 64),
     summary: sanitizeNullableText(t.summary),
     possibleSpam: !!t.possibleSpam,
+    failed: t.failed ?? null,
   }))
 }
 
@@ -242,14 +244,14 @@ async function upsertAddressTxs(ex: Executor, rows: HistoryInsertRow[]): Promise
       // object unserialized) — bind ISO text and cast.
       (r) => sql`(
         ${r.address}, ${r.txHash}, ${r.blockNumber}, ${r.blockTimestamp.toISOString()}::timestamptz,
-        ${r.fromAddress}, ${r.toAddress}, ${r.value}, ${r.category}, ${r.summary}, ${r.possibleSpam}
+        ${r.fromAddress}, ${r.toAddress}, ${r.value}, ${r.category}, ${r.summary}, ${r.possibleSpam}, ${r.failed}
       )`,
     ),
     sql`, `,
   )
   await ex.execute(sql`
     INSERT INTO backfill_address_txs
-      (address, tx_hash, block_number, block_timestamp, from_address, to_address, value, category, summary, possible_spam)
+      (address, tx_hash, block_number, block_timestamp, from_address, to_address, value, category, summary, possible_spam, failed)
     VALUES ${values}
     ON CONFLICT (address, tx_hash) DO NOTHING
   `)
