@@ -34,6 +34,8 @@ export function addressTxView(addr: string, tx: {
   toAddress: string | null
   blockNumber: number
   txIndex: number
+  /** false when it reverted; null or absent when not known. */
+  status?: boolean | null
 }): AddressTxView {
   const out = tx.fromAddress.toLowerCase() === addr
   return {
@@ -46,6 +48,7 @@ export function addressTxView(addr: string, tx: {
     index: tx.txIndex,
     out,
     other: out ? (tx.toAddress ? listAddress(tx.toAddress) : null) : listAddress(tx.fromAddress),
+    failed: tx.status === false,
   }
 }
 

@@ -72,6 +72,14 @@ describe('addressTxView', () => {
     expect(addressTxView(ME, tx({ fromAddress: ME, toAddress: null }))).toMatchObject({ out: true, other: null, to: null })
   })
 
+  // A failed tx moved no value, but the row read like a successful send and the ledger drew its value as moved.
+  it('marks a failed tx, and only a failed one (an unknown status is not a failure)', () => {
+    expect(addressTxView(ME, tx({ status: false })).failed).toBe(true)
+    expect(addressTxView(ME, tx({ status: true })).failed).toBe(false)
+    expect(addressTxView(ME, tx({ status: null })).failed).toBe(false)
+    expect(addressTxView(ME, tx()).failed).toBe(false)
+  })
+
   it('crosses as JSON unchanged', () => {
     const v = addressTxView(ME, tx())
     expect(JSON.parse(JSON.stringify(v))).toEqual(v)

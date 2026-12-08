@@ -35,6 +35,8 @@ export interface AddressTxView {
   out: boolean
   /** The other side: the recipient of an outgoing tx (null for a contract creation), else the sender. */
   other: ListAddress | null
+  /** It reverted, so it moved no value: marked in the table, and drawn as no native movement in the ledger. */
+  failed: boolean
 }
 
 /**
@@ -133,7 +135,7 @@ export function LiveAddressTxns({ addr, caption, initial, live }: { addr: string
   return (
     <>
       <AddressLedger
-        rows={toLedgerRows(addr, rows.map(r => ({ time: new Date(r.t), fromAddress: r.from, toAddress: r.to, value: r.value, block: r.block, index: r.index })))}
+        rows={toLedgerRows(addr, rows.map(r => ({ time: new Date(r.t), fromAddress: r.from, toAddress: r.to, value: r.failed ? '0' : r.value, block: r.block, index: r.index })))}
         currency={chainConfig.currency}
       />
       <div className="bg-card rounded-xl border border-hair overflow-hidden mb-4">
@@ -148,6 +150,7 @@ export function LiveAddressTxns({ addr, caption, initial, live }: { addr: string
               value: r.value,
               detail: (
                 <>
+                  {r.failed && <span className="text-warn text-xs">FAILED{' '}</span>}
                   <span className="text-mut text-xs">{r.out ? 'OUT' : 'IN'}{' '}</span>
                   {r.other ? <ListAddressLink a={r.other} /> : <span className="text-mut">Contract Creation</span>}
                 </>
