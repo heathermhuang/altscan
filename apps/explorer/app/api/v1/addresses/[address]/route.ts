@@ -98,7 +98,7 @@ export async function GET(
       const rawCode = await provider.getCode(address).catch(() => null)
       if (rawCode !== null) {
         cls = classifyCode(rawCode)
-        if (cls !== 'malformed') codeClassCache.set(address, cls)
+        if (cls === 'none' || cls === 'code') codeClassCache.set(address, cls)
       }
     } catch { /* provider unavailable — fall back to the registry signal */ }
   }

@@ -27,7 +27,17 @@ type ContractStatus = {
   known: boolean
 }
 
-export type CodeClass = 'none' | 'code' | 'malformed'
+// 'delegated': an EIP-7702 wallet. It still signs its own transactions, so it is a wallet, not a contract.
+export type CodeClass = 'none' | 'code' | 'delegated' | 'malformed'
+
+// EIP-7702 delegation designator: exactly 0xef0100 followed by the 20-byte delegate.
+const DELEGATION = /^0xef0100([0-9a-f]{40})$/
+
+/** The smart-account address an EIP-7702 wallet delegates to, or null when the code is not a delegation. */
+export function delegateOf(code: string): string | null {
+  const m = DELEGATION.exec(code.trim().toLowerCase())
+  return m ? `0x${m[1]}` : null
+}
 
 /**
  * eth_getCode returns EXACTLY '0x' for an account with no code. Anything else
@@ -45,6 +55,7 @@ export type CodeClass = 'none' | 'code' | 'malformed'
 export function classifyCode(code: string): CodeClass {
   const c = code.trim().toLowerCase()
   if (!/^0x([0-9a-f]{2})*$/.test(c)) return 'malformed'
+  if (DELEGATION.test(c)) return 'delegated'
   return c === '0x' ? 'none' : 'code'
 }
 
@@ -74,6 +85,7 @@ export function resolveContractStatusFromClass(input: { cls: CodeClass | null; v
   const { cls, verified } = input
   if (cls !== null) {
     if (cls === 'code') return { isContract: true, known: true }
+    if (cls === 'delegated') return { isContract: false, known: true }
     if (cls === 'none') {
       // A verified contract that self-destructed returns '0x'. It was still
       // deployed as a contract and the page has verified source to show for it,
