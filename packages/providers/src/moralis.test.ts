@@ -216,3 +216,21 @@ describe('createMoralisAdapter — getAddressNfts', () => {
     }
   })
 })
+
+// A reverted transaction moved no value, but the history showed it like any other: Moralis says so in receipt_status
+// ('1' succeeded; only an explicit '0' is a failure, so a missing or unknown value is not marked).
+describe('createMoralisAdapter — getAddressHistory marks failed transactions', () => {
+  it('reads receipt_status into failed', async () => {
+    vi.stubEnv('MORALIS_API_KEY', 'k')
+    const tx = (hash: string, receipt_status?: string) => ({
+      hash, block_number: '1', block_timestamp: '2026-12-08T00:00:00Z', from_address: '0xa', to_address: '0xb',
+      value: '0', gas_price: '1', receipt_gas_used: '1', category: 'contract interaction', summary: '', possible_spam: false,
+      ...(receipt_status === undefined ? {} : { receipt_status }),
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      result: [tx('0x1', '0'), tx('0x2', '1'), tx('0x3')], cursor: null,
+    }), { status: 200 })))
+    const r = await createMoralisAdapter(CFG).getAddressHistory('0xa4a-failed')
+    expect(r.ok && r.data.txs.map(t => t.failed)).toEqual([true, false, false])
+  })
+})

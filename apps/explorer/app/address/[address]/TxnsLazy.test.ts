@@ -20,3 +20,15 @@ describe('TxnsLazy loading state', () => {
     expect(h.match(/h-9 bg-hair2/g)).toHaveLength(5)
   })
 })
+
+describe('providerDetail', () => {
+  // Most address pages serve provider history, so this is where a reverted transaction has to be marked.
+  it('marks a failed transaction and leaves the rest as they were', async () => {
+    const { providerDetail } = await import('./TxnsLazy')
+    const tx = { summary: 'Called transfer', category: 'contract interaction' }
+    expect(renderToStaticMarkup(createElement('div', null, providerDetail({ ...tx, failed: true })))).toContain('FAILED')
+    expect(renderToStaticMarkup(createElement('div', null, providerDetail({ ...tx, failed: true })))).toContain('Called transfer')
+    expect(providerDetail(tx)).toBe('Called transfer')
+    expect(providerDetail({ summary: '', category: 'send', failed: false })).toBe('send')
+  })
+})

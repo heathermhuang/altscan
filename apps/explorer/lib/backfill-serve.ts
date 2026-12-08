@@ -231,6 +231,7 @@ export function txToHistoryRow(t: ProviderTx): HistoryRow {
     category: t.category,
     summary: t.summary,
     possibleSpam: t.possibleSpam,
+    ...(t.failed === undefined ? {} : { failed: t.failed }),
   }
 }
 

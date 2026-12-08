@@ -923,6 +923,7 @@ export function createMoralisAdapter(
             value: string
             gas_price: string
             receipt_gas_used: string
+            receipt_status?: string
             category: string
             summary: string
             possible_spam: boolean
@@ -955,6 +956,8 @@ export function createMoralisAdapter(
             category: t.category,
             summary: summarizeMoralisHistory(t, CURRENCY),
             possibleSpam: t.possible_spam,
+            // '1' succeeded, '0' reverted. Only an explicit '0' is a failure.
+            failed: t.receipt_status === '0',
             erc20Transfers: (t.erc20_transfers ?? []).map(e => ({
               fromAddress: e.from_address,
               toAddress: e.to_address,

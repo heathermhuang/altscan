@@ -113,7 +113,7 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
       <AddressLedger
         rows={toLedgerRows(addr, [
           ...fresh.map(t => ({ time: new Date(t.t), fromAddress: t.from, toAddress: t.to, value: t.value, block: t.block, index: t.index })),
-          ...shown.map(t => ({ time: t.blockTimestamp, fromAddress: t.fromAddress, toAddress: t.toAddress, value: t.value, category: t.category, possibleSpam: t.possibleSpam, block: t.blockNumber })),
+          ...shown.map(t => ({ time: t.blockTimestamp, fromAddress: t.fromAddress, toAddress: t.toAddress, value: t.failed ? '0' : t.value, category: t.category, possibleSpam: t.possibleSpam, block: t.blockNumber })),
         ])}
         currency={chainConfig.currency}
       />
@@ -130,7 +130,7 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
               ...shown.map((tx) => ({
                 hash: tx.hash,
                 timestamp: tx.blockTimestamp,
-                detail: tx.summary || tx.category,
+                detail: providerDetail(tx),
                 value: tx.value,
                 faded: tx.possibleSpam,
               })),
@@ -159,4 +159,10 @@ export function TxnsLazy({ addr, reserveLedger }: { addr: string; reserveLedger:
       </div>
     </div>
   )
+}
+
+/** A provider row's summary, marked FAILED when the transaction reverted (it moved no value). */
+export function providerDetail(tx: Pick<HistoryRow, 'summary' | 'category' | 'failed'>) {
+  const text = tx.summary || tx.category
+  return tx.failed ? <><span className="text-warn text-xs">FAILED{' '}</span>{text}</> : text
 }
