@@ -7,7 +7,7 @@ const USDT = '0x' + '5'.repeat(40)
 const row = (over: Partial<WatchRow>): WatchRow => ({
   block_number: '12345678', block_hash: '0x' + 'f'.repeat(64), tx_hash: '0x' + 'e'.repeat(64),
   kind: 0, idx: 3, watched: A, from_address: A, to_address: B,
-  value: '1500000000000000000.000000000000000000', token_address: null, symbol: null, decimals: null,
+  value: '1500000000000000000.000000000000000000', token_address: null, token_id: null, item: '-1', symbol: null, decimals: null,
   timestamp: new Date('2026-11-15T03:00:00Z'),
   ...over,
 })
@@ -25,8 +25,13 @@ describe('toWatchEvent', () => {
 
   it('maps a token transfer with its metadata', () => {
     const e = toWatchEvent(row({ kind: 1, idx: 7, watched: B, value: '42', token_address: USDT, symbol: 'USDT', decimals: 18 }))
-    expect(e).toMatchObject({ type: 'token', direction: 'in', logIndex: 7, value: '42', token: { address: USDT, symbol: 'USDT', decimals: 18 } })
+    expect(e).toMatchObject({ type: 'token', direction: 'in', logIndex: 7, tokenId: null, value: '42', token: { address: USDT, symbol: 'USDT', decimals: 18 } })
     expect(e).not.toHaveProperty('txIndex')
+  })
+
+  // One TransferBatch log yields one event per token id: the id is what tells them apart.
+  it('carries an NFT transfer\'s token id', () => {
+    expect(toWatchEvent(row({ kind: 1, idx: 7, token_address: USDT, token_id: '42', item: '42' }))).toMatchObject({ logIndex: 7, tokenId: '42' })
   })
 
   it('reports unknown token metadata as null, including the indexer\'s "???" placeholder', () => {

@@ -680,9 +680,7 @@ async function processReceiptsBatch(
     const rows: TokenTransferRow[] = []
     const tokensToEnsure = new Map<string, 'BEP20' | 'BEP721' | 'BEP1155'>()
 
-    for (const { txHash, log } of transferLogs) {
-      const decoded = decodeTransferLog(log)
-      if (!decoded) continue
+    for (const { txHash, log } of transferLogs) for (const decoded of decodeTransferLog(log)) {
       const { tokenType, from, to, value, tokenId } = decoded
       const tokenAddress = log.address.toLowerCase()
       rows.push({

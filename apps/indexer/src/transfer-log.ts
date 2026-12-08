@@ -20,33 +20,36 @@ export function isTransferTopic(topic0: string | undefined): boolean {
 }
 
 /**
- * The token transfer a log records, or null when it records none we store (or is malformed).
+ * The token transfers a log records: one, except a TransferBatch, which records one per token id. Empty when the log
+ * records none we store, or is malformed.
  *
- * A TransferBatch is stored only when it carries one item, which is most of them. A row of token_transfers is one
- * (tx_hash, log_index): the wallet-watch and address-transfer cursors page on it, so several rows from one log
- * could be skipped at a page boundary. Storing a multi-item batch needs those cursors keyed on token_id first.
+ * A row of token_transfers is keyed (tx_hash, log_index, token_id): ETH's unique index and the wallet-watch cursor
+ * both rely on it. The standard does not forbid repeating an id within one batch, so repeats merge into one transfer
+ * of their summed value.
  */
-export function decodeTransferLog(log: NormalizedLog): DecodedTransfer | null {
+export function decodeTransferLog(log: NormalizedLog): DecodedTransfer[] {
   try {
     const [topic0, t1, t2, t3] = log.topics
     const addr = (topic: string) => '0x' + topic.slice(26)
     if (topic0 === TRANSFER_TOPIC && log.topics.length === 3) {
-      return { tokenType: 'BEP20', from: addr(t1), to: addr(t2), value: abi.decode(['uint256'], log.data)[0] as bigint, tokenId: null }
+      return [{ tokenType: 'BEP20', from: addr(t1), to: addr(t2), value: abi.decode(['uint256'], log.data)[0] as bigint, tokenId: null }]
     }
     if (topic0 === TRANSFER_TOPIC && log.topics.length === 4) {
-      return { tokenType: 'BEP721', from: addr(t1), to: addr(t2), value: 1n, tokenId: BigInt(t3) }
+      return [{ tokenType: 'BEP721', from: addr(t1), to: addr(t2), value: 1n, tokenId: BigInt(t3) }]
     }
     if (topic0 === TRANSFER_SINGLE_TOPIC) {
       const [tokenId, value] = abi.decode(['uint256', 'uint256'], log.data) as unknown as [bigint, bigint]
-      return { tokenType: 'BEP1155', from: addr(t2), to: addr(t3), value, tokenId }
+      return [{ tokenType: 'BEP1155', from: addr(t2), to: addr(t3), value, tokenId }]
     }
     if (topic0 === TRANSFER_BATCH_TOPIC) {
       const [ids, values] = abi.decode(['uint256[]', 'uint256[]'], log.data) as unknown as [bigint[], bigint[]]
-      if (ids.length !== 1 || values.length !== 1) return null
-      return { tokenType: 'BEP1155', from: addr(t2), to: addr(t3), value: values[0], tokenId: ids[0] }
+      if (ids.length !== values.length) return []
+      const byId = new Map<bigint, bigint>()
+      ids.forEach((tokenId, i) => byId.set(tokenId, (byId.get(tokenId) ?? 0n) + values[i]))
+      return [...byId].map(([tokenId, value]) => ({ tokenType: 'BEP1155', from: addr(t2), to: addr(t3), value, tokenId }))
     }
-    return null
+    return []
   } catch {
-    return null
+    return []
   }
 }

@@ -612,7 +612,7 @@ async function TransfersTab({ addr, page, isBot, firstSeen }: { addr: string; pa
           </thead>
           <tbody className="divide-y divide-hair">
             {transfers.map((t) => (
-              <TransferRow key={`${t.txHash}-${t.logIndex}`} t={t} addr={addr} info={tokenInfoMap.get(t.tokenAddress)} />
+              <TransferRow key={`${t.txHash}-${t.logIndex}-${t.tokenId ?? ''}`} t={t} addr={addr} info={tokenInfoMap.get(t.tokenAddress)} />
             ))}
           </tbody>
         </table>

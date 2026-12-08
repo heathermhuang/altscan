@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { getDb, type Db } from '@altscan/db'
-import { END_OF_BLOCK, decodeWatchCursor, encodeWatchCursor } from './watch-cursor'
+import { END_OF_BLOCK, NO_ITEM, decodeWatchCursor, encodeWatchCursor } from './watch-cursor'
 import { WATCH_REWIND_BLOCKS, readWatchEvents, type WatchFeed } from './watch-events'
 import { WATCH_MAX_ADDRESSES, addWatchAddresses, listWatchAddresses, removeWatchAddress } from './watch-addresses'
 
@@ -55,7 +55,7 @@ describe.skipIf(!PG_URL)('wallet watch — against a real Postgres', () => {
       CREATE TABLE token_transfers (
         tx_hash VARCHAR(66) NOT NULL, log_index INTEGER NOT NULL, token_address VARCHAR(42) NOT NULL,
         from_address VARCHAR(42) NOT NULL, to_address VARCHAR(42) NOT NULL, value NUMERIC(78,0) NOT NULL DEFAULT 0,
-        block_number BIGINT NOT NULL, timestamp TIMESTAMPTZ NOT NULL)`))
+        token_id NUMERIC(78,0), block_number BIGINT NOT NULL, timestamp TIMESTAMPTZ NOT NULL)`))
     await db.execute(sql.raw(`CREATE INDEX tt_from_ts_idx ON token_transfers (from_address, timestamp DESC)`))
     await db.execute(sql.raw(`CREATE INDEX tt_to_ts_idx ON token_transfers (to_address, timestamp DESC)`))
     await db.execute(sql.raw(`
@@ -104,7 +104,7 @@ describe.skipIf(!PG_URL)('wallet watch — against a real Postgres', () => {
     const hashOf = (n: number, salt = 0) => '0x' + (n + salt * 1_000_000).toString(16).padStart(64, '0')
     const txh = (n: number) => '0x' + (0xf000000 + n).toString(16).padStart(64, '0')
     const A = addr(0xa1), B = addr(0xb1), X = addr(0xc1), USDT = addr(0x55)
-    const at = (b: number) => encodeWatchCursor({ b, h: hashOf(b), k: END_OF_BLOCK, i: 0, w: '' })
+    const at = (b: number) => encodeWatchCursor({ b, h: hashOf(b), k: END_OF_BLOCK, i: 0, w: '', t: NO_ITEM })
 
     const seedBlocks = (from: number, to: number) => db.execute(sql`
       INSERT INTO blocks (number, hash, timestamp)
@@ -114,9 +114,9 @@ describe.skipIf(!PG_URL)('wallet watch — against a real Postgres', () => {
     const nativeTx = (n: number, block: number, idx: number, from: string, to: string | null, value: string, status = true) =>
       db.execute(sql`INSERT INTO transactions (hash, block_number, from_address, to_address, value, status, tx_index, timestamp)
         VALUES (${txh(n)}, ${block}, ${from}, ${to}, ${value}, ${status}, ${idx}, to_timestamp(${T0 / 1000 + block}))`)
-    const tokenTx = (n: number, block: number, log: number, from: string, to: string, value: string) =>
-      db.execute(sql`INSERT INTO token_transfers (tx_hash, log_index, token_address, from_address, to_address, value, block_number, timestamp)
-        VALUES (${txh(n)}, ${log}, ${USDT}, ${from}, ${to}, ${value}, ${block}, to_timestamp(${T0 / 1000 + block}))`)
+    const tokenTx = (n: number, block: number, log: number, from: string, to: string, value: string, tokenId: string | null = null) =>
+      db.execute(sql`INSERT INTO token_transfers (tx_hash, log_index, token_address, from_address, to_address, value, token_id, block_number, timestamp)
+        VALUES (${txh(n)}, ${log}, ${USDT}, ${from}, ${to}, ${value}, ${tokenId}, ${block}, to_timestamp(${T0 / 1000 + block}))`)
     const ok = (p: Awaited<ReturnType<typeof readWatchEvents>>): WatchFeed => {
       if (p.status !== 'ok') throw new Error(`expected ok, got ${p.status}`)
       return p.body
@@ -166,6 +166,28 @@ describe.skipIf(!PG_URL)('wallet watch — against a real Postgres', () => {
       await nativeTx(8, 25, 4, X, A, '2.000000000000000000')                        // A in
       const expected = ['5:native:out:A', '6:token:in:B', '7:token:out:A', '7:token:in:B', '8:token:self:B', '25:native:in:A']
       for (const limit of [1, 2, 100]) expect(await drain(at(1), limit)).toEqual(expected)
+    })
+
+    // One TransferBatch log is one row per token id, all sharing (block, log_index, watched): a page boundary
+    // inside the log must neither skip nor repeat an item.
+    it('pages through every item of a multi-item batch exactly once', async () => {
+      await seedBlocks(1, 30)
+      await durable(30)
+      await tokenTx(1, 5, 3, X, A, '1', '7')
+      await tokenTx(1, 5, 3, X, A, '2', '1')
+      await tokenTx(1, 5, 3, X, A, '5', '20')
+      await tokenTx(2, 6, 0, X, A, '9')
+      for (const limit of [1, 2, 100]) {
+        const seen: string[] = []
+        let cursor = at(1)
+        for (let guard = 0; guard < 20; guard++) {
+          const page = ok(await readWatchEvents(db, OWNER, decodeWatchCursor(cursor), limit))
+          seen.push(...page.events.map((e) => `${e.blockNumber}:${e.type === 'token' ? e.tokenId : '-'}:${e.value}`))
+          if (page.cursor === cursor || page.events.length === 0) break
+          cursor = page.cursor
+        }
+        expect(seen).toEqual(['5:1:2', '5:7:1', '5:20:5', '6:null:9'])
+      }
     })
 
     it('serves a block only once the transfer writer has made it durable', async () => {

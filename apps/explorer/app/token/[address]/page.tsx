@@ -459,7 +459,7 @@ export default async function TokenDetailPage({
               // Four places, a dust transfer as "<0.0001" rather than "0".
               const amount = formatTokenAmount(t.value ?? '0', token.decimals, 4)
               return (
-                <tr key={`${t.txHash}-${t.logIndex}`}>
+                <tr key={`${t.txHash}-${t.logIndex}-${t.tokenId ?? ''}`}>
                   <td className="whitespace-nowrap">
                     <Link
                       href={`/tx/${t.txHash}`}

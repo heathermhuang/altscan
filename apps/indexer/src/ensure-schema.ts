@@ -603,8 +603,8 @@ export async function ensureSchema(): Promise<void> {
   // Each index is tried individually so a failure on one doesn't block the rest.
   // Drop redundant indexes — composites / unique constraints already cover these.
   // Each saves disk AND per-insert index-maintenance cost on 10M+ row tables.
-  // tt_tx_idx(tx_hash) is covered by the tt_tx_log_unique(tx_hash, log_index)
-  // unique index's leftmost column, so tx_hash lookups still use an index.
+  // tt_tx_idx(tx_hash) is covered by the monolithic table's unique key's leftmost
+  // column (TT_NATURAL_KEY_IDX), so tx_hash lookups still use an index.
   // Dropping it cuts token_transfers index writes ~1/7 (profiled 2026-06-05:
   // token_transfers inserts were ~50% of BNB block time — the throughput ceiling).
   // token_transfers is RANGE-partitioned post-migration (see migrate-partition-tt.ts).
@@ -622,7 +622,7 @@ export async function ensureSchema(): Promise<void> {
     // 0 scans on BNB after 3.3M inserts (2026-09-15), and a random-key index is
     // exactly the per-insert maintenance BNB cannot spare during retention.
     'DROP INDEX CONCURRENTLY IF EXISTS dex_pair_idx',
-    // tt_tx_idx is redundant ONLY while the unique (tx_hash, log_index) exists, i.e.
+    // tt_tx_idx is redundant ONLY while a unique key led by tx_hash exists, i.e.
     // on the monolithic table. Post-partition there is no unique → it's the tx-lookup
     // index and must NOT be dropped.
     ...(ttPartitioned ? [] : ['DROP INDEX CONCURRENTLY IF EXISTS tt_tx_idx']),
@@ -660,6 +660,19 @@ export async function ensureSchema(): Promise<void> {
       }
     } catch (err) {
       console.warn('[indexer] Could not retire dex_tx_log_unique:', dbErrorMessage(err))
+    }
+    if (!ttPartitioned) {
+      try {
+        for (const stmt of retireOldTtKeySql(await plainIndexIsValid(TT_NATURAL_KEY_IDX))) {
+          await db.transaction(async (tx) => {
+            await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${TT_OLD_KEY_LOCK_TIMEOUT}'`))
+            await tx.execute(sql.raw(stmt))
+          })
+          console.log(`[indexer] Retired the (tx_hash, log_index) transfer key: ${stmt}`)
+        }
+      } catch (err) {
+        console.warn('[indexer] Could not retire token_transfers_tx_hash_log_index_key, next boot retries:', dbErrorMessage(err))
+      }
     }
     try {
       for (const stmt of retireOldTokensHealIndexSql(await plainIndexIsValid(TOKENS_HEAL_IDX))) {
@@ -780,6 +793,24 @@ const DEX_NATURAL_KEY_IDX = 'dex_block_log_unique'
 
 export function retireOldDexKeySql(replacementValid: boolean): string[] {
   return replacementValid ? ['DROP INDEX CONCURRENTLY IF EXISTS dex_tx_log_unique'] : []
+}
+
+/**
+ * The token_transfers natural key moved from (tx_hash, log_index) to (tx_hash, log_index, token id): a
+ * TransferBatch log yields one row per token id (transfer-log.ts merges repeated ids, so the key stays unique).
+ * Only the monolithic table (ETH) has a key: its inline writer relies on it for replay safety via
+ * onConflictDoNothing, and under the old key that would keep a batch's first item and drop the rest. A
+ * partitioned table cannot carry a unique without the partition key; the async writer's DELETE+INSERT covers it.
+ *
+ * As with dex_trades, the old key goes only once the new one is VALID, since overlapping deploy generations both
+ * write the tip. It is a table constraint (CREATE TABLE's UNIQUE), so it needs ALTER TABLE, taken with a short
+ * lock_timeout so it never queues writes behind a long retention DELETE; the next boot retries.
+ */
+export const TT_NATURAL_KEY_IDX = 'tt_tx_log_item_unique'
+const TT_OLD_KEY_LOCK_TIMEOUT = '5s'
+
+export function retireOldTtKeySql(replacementValid: boolean): string[] {
+  return replacementValid ? ['ALTER TABLE token_transfers DROP CONSTRAINT IF EXISTS token_transfers_tx_hash_log_index_key'] : []
 }
 
 /**
@@ -1011,8 +1042,10 @@ export function buildConcurrentIndexList(
     // The NFTs tab's indexes (TT_NFT_INDEXES). Monolithic only; ensurePartitionedPartialIndex()
     // builds the identical ones on BNB.
     ...TT_NFT_INDEXES.map(ix => `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${ix.name} ON token_transfers(${ix.columns}) WHERE ${ix.predicate}`),
+    // Replay safety for the inline writer — see TT_NATURAL_KEY_IDX.
+    `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ${TT_NATURAL_KEY_IDX} ON token_transfers(tx_hash, log_index, COALESCE(token_id, -1))`,
     // tt_tx_idx(tx_hash) intentionally NOT created here — on the monolithic table it's
-    // covered by tt_tx_log_unique(tx_hash, log_index) leftmost column.
+    // covered by the unique key's leftmost column (tx_hash).
     'CREATE INDEX CONCURRENTLY IF NOT EXISTS tt_block_idx            ON token_transfers(block_number)',
   ]
 
