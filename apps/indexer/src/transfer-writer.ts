@@ -869,6 +869,15 @@ function runTransferWriter(): void {
  * Targets EXACTLY the drained block numbers (never a min..max span) so a
  * non-contiguous drain can't wipe an already-written neighbour.
  */
+/**
+ * Taken (transaction-scoped) before every write. Render overlaps deploy generations, so for ~2 min an old
+ * and a new indexer both write the tip. Unserialized, each writer's DELETE missed the other's uncommitted
+ * rows and both INSERTs landed: the partitioned table has no unique key to stop them. Serialized, the
+ * second writer's DELETE (READ COMMITTED: a fresh snapshot per statement) sees and removes the first's rows.
+ * Within one generation there is a single writer, so the lock is uncontended outside a deploy.
+ */
+export const TT_WRITER_LOCK_KEY = 7_303_740_313
+
 async function writeTransferBlocks(blockNums: number[], rows: TokenTransferRow[]): Promise<void> {
   // Shared ingestion pool unless TT_WRITER_DEDICATED_POOL=1. When enabled, the
   // writer stops competing for slots with the 8 block workers whose output it is
@@ -887,6 +896,7 @@ async function writeTransferBlocks(blockNums: number[], rows: TokenTransferRow[]
     // First statement inside the callback — the gap from tStart to here is
     // connection-acquisition time, which is what separates M1 from M2.
     if (TT_WRITER_PROFILE && tEnter === 0) tEnter = performance.now()
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${TT_WRITER_LOCK_KEY})`)
     for (let i = 0; i < blockNums.length; i += SQL_BATCH_CHUNK) {
       const chunk = blockNums.slice(i, i + SQL_BATCH_CHUNK)
       await tx.execute(sql`

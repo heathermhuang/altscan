@@ -110,6 +110,25 @@ describe.skipIf(!PG_URL)('transfer writer isolates a failing block — real Post
     await conn.end({ timeout: 5 })
   })
 
+  // Render overlaps deploy generations: the old and new indexer both write the tip for ~2 min. Each writer's
+  // DELETE+INSERT ran in its own transaction, neither saw the other's uncommitted rows, and the partitioned
+  // table has no unique key, so both inserts landed (147k duplicate rows on BNB from three deploys, 2026-12-08).
+  // Writers now serialize on an advisory lock: the second one's DELETE sees and removes the first one's rows.
+  it('a writer of another deploy generation writing the same block leaves one copy of its rows', async () => {
+    await boot(5999)
+    await conn.begin(async (other) => {
+      await other.unsafe(`SELECT pg_advisory_xact_lock(${w.TT_WRITER_LOCK_KEY})`)
+      await other.unsafe('DELETE FROM token_transfers WHERE block_number = 6000')
+      await other.unsafe(`INSERT INTO token_transfers (tx_hash, log_index, token_address, from_address, to_address, value, block_number, timestamp)
+        VALUES ('${row(6000).txHash}', 0, '${ADDR}', '${ADDR}', '${ADDR}', 1, 6000, to_timestamp(0))`)
+      w.enqueueTransferWrite(6000, [row(6000)])
+      // Long enough for an unserialized writer to finish its whole pass while this one is still open.
+      await settleFor(1500)
+    })
+    await waitFor(() => expect(W()).toBe(6000))
+    expect(await rowsAt(6000)).toBe(1)
+  }, 30_000)
+
   it('one bad row: the blocks after it commit, W stays below it, and only it stays queued', async () => {
     await boot(999)
     w.enqueueTransferWrite(1000, [row(1000)])
