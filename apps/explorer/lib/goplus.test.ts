@@ -21,6 +21,21 @@ describe('parseAddressSecurity', () => {
     expect(flagged).toMatchObject({ isContract: true, isPhishing: true, riskItems: ['Known phishing activity'] })
   })
 
+  // GoPlus stopped sending malicious_address (seen 2026-12-08) and names the kind of harm instead; requiring
+  // the old field turned every answer into "no verdict", so no address was ever flagged.
+  it('reads the current response, which has no malicious_address', () => {
+    const current = { code: 1, result: { contract_address: '0', phishing_activities: '0', blacklist_doubt: '0', cybercrime: '0', sanctioned: '0', stealing_attack: '0' } }
+    expect(g.parseAddressSecurity(current)).toEqual({ isContract: false, isMalicious: false, isPhishing: false, isBlacklist: false, riskItems: [] })
+  })
+
+  it('flags the named kinds of harm, as the Ronin exploiter is flagged', () => {
+    const exploiter = { code: 1, result: { contract_address: '0', phishing_activities: '0', blacklist_doubt: '1', stealing_attack: '1', sanctioned: '1', mixer: '0' } }
+    expect(g.parseAddressSecurity(exploiter)).toEqual({
+      isContract: false, isMalicious: true, isPhishing: false, isBlacklist: true,
+      riskItems: ['Linked to theft or exploits', 'Sanctioned', 'On security blacklist'],
+    })
+  })
+
   // A missing flag used to read as "not flagged": the page then showed nothing, as for a clean address.
   it.each([
     ['an error code', { code: 4029, message: 'too many requests', result: clean.result }],
