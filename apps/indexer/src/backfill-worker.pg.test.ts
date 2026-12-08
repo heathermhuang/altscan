@@ -91,6 +91,7 @@ describe.skipIf(!PG_URL)('backfill claim — real Postgres', () => {
         category        VARCHAR(64),
         summary         TEXT,
         possible_spam   BOOLEAN NOT NULL DEFAULT false,
+        failed          BOOLEAN,
         PRIMARY KEY (address, tx_hash)
       )`)
     await raw.unsafe(`

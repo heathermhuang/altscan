@@ -557,3 +557,20 @@ describe('processOnePage -- a failed WRITE must burn an attempt', () => {
     await expect(processOnePage(db, pageOfOne(), entity())).resolves.toBe('lease_lost')
   })
 })
+
+// A cached history page marks a reverted transaction like the live one does (#390). NULL = the provider did not say.
+describe('backfill history keeps whether each transaction failed', () => {
+  it('maps failed through, and an unknown status to null', () => {
+    expect(mapHistoryRows(ADDR, [tx({ failed: true }), tx({ failed: false }), tx()]).map(r => r.failed)).toEqual([true, false, null])
+  })
+
+  it('writes the failed column', async () => {
+    const { db, executed } = fakeDb()
+    const provider = providerOf({
+      getAddressHistory: async () => ({ ok: true, data: { txs: [tx({ failed: true })], cursor: null, totalTxs: 1 } }),
+    })
+    await processOnePage(db, provider, entity())
+    const insert = executed.map(sqlText).find(t => t.includes('INSERT INTO backfill_address_txs'))
+    expect(insert).toContain('possible_spam, failed)')
+  })
+})

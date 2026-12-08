@@ -536,6 +536,9 @@ export async function ensureSchema(): Promise<void> {
   // The sealed webhook signing key, written only by the indexer (webhook-secret.ts).
   // The explorer never names it, so it does not depend on this having run.
   await addColumnIfMissing('webhooks', 'secret_enc', 'TEXT')
+  // Whether a cached history row's transaction reverted. Nullable with no default, so adding it rewrites nothing:
+  // the rows cached before it read NULL (unknown). The explorer reads it without depending on it existing.
+  await addColumnIfMissing('backfill_address_txs', 'failed', 'BOOLEAN')
   // Where gap RECORDING began — the bound on /api/health's `ok`. Left NULL here
   // ON PURPOSE, which reports `unverified` until an operator sets it.
   //

@@ -247,6 +247,8 @@ function rowToHistoryRow(r: Record<string, unknown>): HistoryRow {
     category: (r.category as string) ?? '',
     summary: (r.summary as string) ?? '',
     possibleSpam: Boolean(r.possible_spam),
+    // NULL = unknown (cached before the column existed): no flag, so the row is neither marked failed nor called a success.
+    ...(r.failed == null ? {} : { failed: Boolean(r.failed) }),
   }
 }
 
@@ -336,7 +338,10 @@ export async function serveLocalAddressTxs(
       : sql.raw('')
   const res = await chainDb().execute(sql`
     SELECT tx_hash, block_number, block_timestamp, from_address, to_address,
-           value, category, summary, possible_spam
+           value, category, summary, possible_spam,
+           -- Read through to_jsonb so this works before the indexer's ensureSchema has added the column
+           -- (the two services deploy at the same time): a missing key is NULL, not an error.
+           (to_jsonb(backfill_address_txs.*) ->> 'failed')::boolean AS failed
     FROM backfill_address_txs
     WHERE address = ${address.toLowerCase()}
       AND (block_number, tx_hash) < (${cur.blockNumber}, ${cur.txHash})${seamFilter}

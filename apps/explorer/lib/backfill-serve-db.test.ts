@@ -45,3 +45,18 @@ describe('backfill-serve — resolves the CHAIN-AWARE pool', () => {
     expect(getDb).not.toHaveBeenCalled()
   })
 })
+
+describe('serveLocalAddressTxs — failed status', () => {
+  // Rows cached before the column existed read NULL: unknown, so no FAILED marker and no false "succeeded".
+  it('marks a cached row that failed, and leaves an unknown one unmarked', async () => {
+    const { serveLocalAddressTxs } = await import('./backfill-serve')
+    const row = (hash: string, failed: boolean | null) => ({
+      tx_hash: hash, block_number: 5, block_timestamp: '2026-07-01T00:00:00Z', from_address: '0xa', to_address: '0xb',
+      value: '0', category: 'send', summary: 's', possible_spam: false, failed,
+    })
+    execute.mockResolvedValueOnce([row('0x1', true), row('0x2', false), row('0x3', null)])
+    const { rows } = await serveLocalAddressTxs('0xa', { source: 'local', blockNumber: 10, txHash: '0xff' })
+    expect(rows.map(r => r.failed)).toEqual([true, false, undefined])
+    expect(rows.map(r => 'failed' in r)).toEqual([true, true, false])
+  })
+})
