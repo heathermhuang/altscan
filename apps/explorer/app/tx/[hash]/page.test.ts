@@ -8,7 +8,6 @@ const state = vi.hoisted(() => ({
   blockRow: null as { baseFee: string | null } | null,
   internalRows: [] as unknown[],
   tokenRows: [] as unknown[],
-  logRows: [] as unknown[],
   fetchedMeta: new Map<string, { symbol: string | null; decimals: number | null }>(),
   nativeUsd: null as number | null,
   tablesRead: [] as unknown[],
@@ -23,7 +22,6 @@ vi.mock('@/lib/db', async () => {
     if (table === schema.blocks) return state.blockRow ? [state.blockRow] : []
     if (table === schema.internalTransactions) return state.internalRows
     if (table === schema.tokens) return state.tokenRows
-    if (table === schema.logs) return state.logRows
     return []
   }
   // A drizzle query builder is a thenable with .catch; this one is the same shape.
@@ -97,7 +95,7 @@ const indexedTx = () => ({
 })
 
 beforeEach(() => {
-  state.dbTx = null; state.blockRow = null; state.internalRows = []; state.tokenRows = []; state.logRows = []; state.fetchedMeta = new Map(); state.nativeUsd = null; state.tablesRead = []
+  state.dbTx = null; state.blockRow = null; state.internalRows = []; state.tokenRows = []; state.fetchedMeta = new Map(); state.nativeUsd = null; state.tablesRead = []
   state.fetchTxFromRpc.mockReset(); state.fetchBlockFromRpc.mockReset()
   state.fetchBlockFromRpc.mockResolvedValue(null)
   vi.stubGlobal('fetch', async () => ({ ok: false }))   // native price: every source "down", the page renders without USD
@@ -381,6 +379,22 @@ describe('/tx/[hash] logs from the refetched body', () => {
 
   beforeEach(() => { vi.mocked(getTxBody).mockReset().mockResolvedValue(null) })
 
+  // Nothing writes the logs table, so the newest (indexed, unpruned) txs showed no logs at all while older
+  // ones did. An indexed tx now reads its logs from the node's receipt, as a pruned one does.
+  it('lists the receipt logs of an indexed tx, which the logs table never holds', async () => {
+    state.dbTx = indexedTx()
+    bodyWith(3)
+    const tree = await render()
+    expect(heading(tree, 'Event Logs')).toBe('Event Logs (3)')
+  })
+
+  it('shows no logs and no outage banner when the receipt of an indexed tx cannot be read', async () => {
+    state.dbTx = indexedTx()
+    const tree = await render()
+    expect(heading(tree, 'Event Logs')).toBe('')
+    expect(textOf(tree)).not.toContain('temporarily unavailable')
+  })
+
   it('lists 50 logs of a pruned tx, as the local view does, however many the receipt holds', async () => {
     state.dbTx = { ...indexedTx(), bodyPruned: true }
     bodyWith(60)
@@ -434,23 +448,27 @@ describe('/tx/[hash] headline', () => {
     topic1: '0x' + word('22'.repeat(20)), topic2: '0x' + word(SPENDER), topic3: null, data: '0x' + 'f'.repeat(64),
   }
 
+  // Logs come from the node's receipt: nothing writes the logs table.
+  const receipt = (logs: unknown[]) => vi.mocked(getTxBody).mockResolvedValue({ input: '0x', logs } as Awaited<ReturnType<typeof getTxBody>>)
+  beforeEach(() => { vi.mocked(getTxBody).mockReset().mockResolvedValue(null) })
+
   it('names the spender from the calldata and the token by its symbol, not the token as the spender', async () => {
     state.dbTx = approveTx()
-    state.logRows = [erc20Approval]
+    receipt([erc20Approval])
     state.tokenRows = [{ address: TOKEN, symbol: 'ACME', decimals: 18 }]
     expect(headline(await render())).toBe(`Approved ${SPENDER.slice(0, 12)}… to spend unlimited ACME`)
   })
 
   it('reads no amount into an approve whose logs prove no ERC-20 Approval (ERC-721 shares the selector)', async () => {
     state.dbTx = approveTx({ input: approve(0n) })
-    state.logRows = [{ ...erc20Approval, topic3: '0x' + word('0') }]
+    receipt([{ ...erc20Approval, topic3: '0x' + word('0') }])
     state.tokenRows = [{ address: TOKEN, symbol: 'PUNK', decimals: 0 }]
     expect(headline(await render())).toBe(`Approved ${SPENDER.slice(0, 12)}… on PUNK`)
   })
 
   it('names the token only generically when its symbol is the indexer placeholder', async () => {
     state.dbTx = approveTx()
-    state.logRows = [erc20Approval]
+    receipt([erc20Approval])
     state.tokenRows = [{ address: TOKEN, symbol: '???', decimals: 18 }]
     expect(headline(await render())).toBe(`Approved ${SPENDER.slice(0, 12)}… to spend unlimited tokens`)
   })

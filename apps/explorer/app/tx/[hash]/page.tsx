@@ -218,11 +218,13 @@ export default async function TxDetailPage({
   const placed = !pending || tx.blockNumber > 0
 
   // token_transfers is compact-immortal → still local even for a pruned tx.
-  // logs are a prunable body → local when present, else from the refetched body.
-  const [dbLogs, transfers, internalTxs, methodName, nativePrice, chainTip, strip, fullInput] = await Promise.all([
+  // Nothing writes the logs table (the indexer keeps only the transfers and DEX trades it derives from
+  // them), so an indexed tx reads its logs from the node's receipt too: cached, and null on failure, when
+  // the page shows no logs rather than the bodyless views' outage banner.
+  const [localBody, transfers, internalTxs, methodName, nativePrice, chainTip, strip, fullInput] = await Promise.all([
     (fromRpc || bodyPruned)
-      ? Promise.resolve([])
-      : db.select().from(schema.logs).where(eq(schema.logs.txHash, hash)).limit(TX_LOGS_SHOWN).catch(swallowed('tx/logs', [])),
+      ? Promise.resolve(null)
+      : getTxBody(hash).catch(swallowed('tx/logs', null)),
     fromRpc
       ? Promise.resolve([])
       : db.select().from(schema.tokenTransfers).where(eq(schema.tokenTransfers.txHash, hash)).limit(TX_TRANSFERS_SHOWN + 1).catch(swallowed('tx/transfers', [])),
@@ -251,13 +253,11 @@ export default async function TxDetailPage({
   const { input: effectiveInput, truncated: inputTruncated } = usesBody
     ? { input: body ? body.input : tx.input, truncated: false }
     : resolveStoredInput(tx.input, fullInput)
-  // Effective logs: refetched body logs when bodyless, else local DB logs. Both
-  // branches map to one shape so `txLogs.map(...)` in the render stays single-typed.
-  // The refetched receipt is listed only to TX_LOGS_SHOWN; transfers are decoded from all of it, below.
+  // Effective logs: the refetched receipt's, for a bodyless view and an indexed tx alike.
+  // The receipt is listed only to TX_LOGS_SHOWN; transfers are decoded from all of it, below.
   const bodyLogs: CachedLog[] = usesBody && body ? body.logs : []
-  const txLogs = usesBody
-    ? bodyLogs.slice(0, TX_LOGS_SHOWN).map((l) => ({ address: l.address, topic0: l.topic0, topic1: l.topic1, topic2: l.topic2, topic3: l.topic3, data: l.data }))
-    : dbLogs.map((l) => ({ address: l.address, topic0: l.topic0, topic1: l.topic1, topic2: l.topic2, topic3: l.topic3, data: l.data }))
+  const txLogs = (usesBody ? bodyLogs : localBody?.logs ?? [])
+    .slice(0, TX_LOGS_SHOWN).map((l) => ({ address: l.address, topic0: l.topic0, topic1: l.topic1, topic2: l.topic2, topic3: l.topic3, data: l.data }))
 
   const fee = BigInt(tx.gasUsed ?? 0) * BigInt(tx.gasPrice ?? 0)
 

@@ -121,8 +121,8 @@ export function decodeTx(tx: {
 
   // Simple native-token transfer (no input data or 0x method)
   if (!tx.methodId || tx.methodId === '0x') {
+    const to = toLabel ?? `${tx.toAddress.slice(0, 12)}…`
     if (nativeValue > 0) {
-      const to = toLabel ?? `${tx.toAddress.slice(0, 12)}…`
       // Avoid scientific notation for very small values
       let nativeStr: string
       if (nativeValue >= 0.0001) {
@@ -138,7 +138,9 @@ export function decodeTx(tx: {
         type: 'transfer',
       }
     }
-    return { summary: 'Contract interaction (no data)', type: 'other' }
+    // A zero-value send. Not "Contract interaction (no data)": the recipient is often a plain wallet, and
+    // calldata under four bytes has no methodId either, so neither half of that was known.
+    return { summary: `Sent 0 ${nativeCurrency} to ${to}`, type: 'transfer' }
   }
 
   const methodType = METHOD_TYPES[tx.methodId] ?? tx.methodName ?? null

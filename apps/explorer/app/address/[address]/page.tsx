@@ -27,7 +27,7 @@ import { NftRow, type NftTransfer } from './NftRow'
 import { getWebProvider } from '@/lib/rpc'
 import { chainConfig } from '@/lib/chain'
 import { WatchlistButton } from '@/components/ui/WatchlistButton'
-import { classifyCode, resolveContractStatusFromClass, resolveNativeBalance, type CodeClass } from '@/lib/contract-status'
+import { classifyCode, delegateOf, resolveContractStatusFromClass, resolveNativeBalance, type CodeClass } from '@/lib/contract-status'
 import { codeClassCache } from '@/lib/code-cache'
 import { AbiReader } from '@/components/contracts/AbiReader'
 import { AdReserve } from '@/components/ads/AdReserve'
@@ -69,6 +69,7 @@ const getAddressChainState = cache(async (addr: string) => {
   let cls: CodeClass | null = cached ?? null
   let live: bigint | null = null
   let nonce: number | null = null
+  let delegate: string | null = null
   try {
     const provider = await getWebProvider()
     const [b, n, rawCode] = await Promise.all([
@@ -80,9 +81,10 @@ const getAddressChainState = cache(async (addr: string) => {
     nonce = n
     if (!cached && rawCode !== null) {
       cls = classifyCode(rawCode)
+      delegate = delegateOf(rawCode)
       // Never cache a broken answer — a transient outage must not pin a wrong
-      // verdict for the whole TTL.
-      if (cls !== 'malformed') codeClassCache.set(addr, cls)
+      // verdict for the whole TTL. The cache keeps no delegation, so `delegate` is always read fresh.
+      if (cls === 'none' || cls === 'code') codeClassCache.set(addr, cls)
     }
   } catch (e) { swallow('addr/chain-state', e) }  // provider unavailable — every field stays null and resolves to unknown
 
@@ -91,6 +93,7 @@ const getAddressChainState = cache(async (addr: string) => {
     status: resolveContractStatusFromClass({ cls, verified: contract !== null }),
     balance: resolveNativeBalance({ live, indexed: null }),
     nonce,
+    delegate,
   }
 })
 
@@ -200,7 +203,7 @@ export default async function AddressPage({
   // so HTML scrapers (fake browser UAs, no JS) never trigger getWalletHistory during render.
   // The tracked tokens' live balances ride in the same batch (one more RPC read, no Moralis); the
   // lead sentence and the Holdings tab share it through cache().
-  const [{ contract: contractResult, status: contractStatus, balance, nonce: rpcTxCount }, trackedBalances] =
+  const [{ contract: contractResult, status: contractStatus, balance, nonce: rpcTxCount, delegate }, trackedBalances] =
     await Promise.all([getAddressChainState(addr), getTrackedBalances(addr)])
   const trackedRows = trackedBalances ? priceTracked(trackedTokens(chainConfig.whales), trackedBalances, nativePrice) : []
   const trackedText = trackedClause(trackedRows)
@@ -229,7 +232,8 @@ export default async function AddressPage({
   const lowGasBalanceWei = BigInt(chainConfig.lowGasBalanceWei)
   // Only pitch gas top-ups on a balance we actually read. An unknown balance is
   // not a zero balance, and pitching on a failed lookup is a wrong ad.
-  const gasReferralContext = !balanceKnown
+  // Nor on a contract: it cannot buy gas, so "this wallet may need more BNB" is wrong there.
+  const gasReferralContext = !balanceKnown || contractStatus.isContract
     ? null
     : displayBalance === 0n
       ? 'address_zero_balance'
@@ -299,6 +303,12 @@ export default async function AddressPage({
           <span className="min-w-0 break-all pt-0.5">{checksummedAddr}</span>
           <CopyButton text={checksummedAddr} referralPlacement="address_copy" />
         </div>
+        {delegate && (
+          <p className="mt-2 text-sm text-ink2">
+            Smart account (EIP-7702): delegated to{' '}
+            <Link href={`/address/${delegate}`} className="font-mono text-acc-ink hover:underline">{delegate}</Link>
+          </p>
+        )}
         {balanceKnown && (
           <p className="mt-3 max-w-[60rem] text-[15px] leading-relaxed text-ink2">
             Holds <span className="font-semibold text-ink"><LiveBalance part="holds" /></span>

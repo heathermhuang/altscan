@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyCode, resolveContractStatus, resolveNativeBalance } from './contract-status'
+import { classifyCode, delegateOf, resolveContractStatus, resolveNativeBalance } from './contract-status'
 
 /**
  * These pin two facts that were silently wrong on every address page.
@@ -48,6 +48,25 @@ describe('resolveContractStatus', () => {
     expect(classifyCode(code)).toBe('malformed')
     expect(resolveContractStatus({ code, verified: false }))
       .toEqual({ isContract: false, known: false })
+  })
+
+  // EIP-7702: a wallet that delegates to a smart account carries 0xef0100 + the delegate as its code. It still
+  // signs its own transactions, so it is a wallet (BscScan: "Delegated to"), not an unverified contract.
+  it('reads an EIP-7702 delegation as a wallet, and names the delegate', () => {
+    const code = '0xef0100' + '8da00456ffc3a0ba1a69d359ad1447b88a4285b0'
+    expect(classifyCode(code)).toBe('delegated')
+    expect(classifyCode(code.toUpperCase().replace('0X', '0x'))).toBe('delegated')
+    expect(delegateOf(code)).toBe('0x8da00456ffc3a0ba1a69d359ad1447b88a4285b0')
+    expect(resolveContractStatus({ code, verified: false })).toEqual({ isContract: false, known: true })
+  })
+
+  it.each([
+    ['too short', '0xef0100' + 'ab'.repeat(19)],
+    ['too long', '0xef0100' + 'ab'.repeat(21)],
+    ['another prefix', '0xef0200' + 'ab'.repeat(20)],
+  ])('reads %s 0xef… code as an ordinary contract, with no delegate', (_l, code) => {
+    expect(classifyCode(code)).toBe('code')
+    expect(delegateOf(code)).toBeNull()
   })
 
   it('a malformed response still defers to the verified registry', () => {
