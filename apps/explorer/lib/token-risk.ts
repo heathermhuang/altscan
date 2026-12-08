@@ -60,7 +60,8 @@ export async function analyzeTokenRisk(tokenAddress: string): Promise<RiskSignal
       abiRead = fnNames.length > 0
       hasMint = fnNames.some(n => n === 'mint' || n === 'minttokens')
       hasBlacklist = fnNames.some(n => n.includes('blacklist') || n.includes('blocklist') || n === 'addtolist')
-      // Proxy detection: check for upgradeTo, implementation
+      // Upgrade functions by name. Their absence does not rule out a proxy (an EIP-1967 proxy can hide them), so
+      // a pass names what was checked rather than claiming "not a proxy".
       isProxy = fnNames.some(n => n === 'upgradeto' || n === 'implementation' || n === 'upgradetoandcall')
     } catch { /* ABI parse error */ }
   }
@@ -84,7 +85,7 @@ export async function analyzeTokenRisk(tokenAddress: string): Promise<RiskSignal
   signals.push(!abiRead ? notChecked('Proxy/Upgradeable', noAbi) : {
     label: 'Proxy/Upgradeable',
     ok: !isProxy,
-    description: isProxy ? 'Contract is upgradeable — logic can be changed after deployment' : 'Not a proxy contract',
+    description: isProxy ? 'Contract is upgradeable — logic can be changed after deployment' : 'No upgrade function in the verified ABI',
     severity: isProxy ? 'warn' : 'info',
   })
 

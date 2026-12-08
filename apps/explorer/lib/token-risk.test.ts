@@ -99,7 +99,9 @@ describe('analyzeTokenRisk with a verified ABI', () => {
     const s = await byLabel()
     expect(s['Mint Function']).toMatchObject({ ok: true, description: 'No mint function detected' })
     expect(s['Blacklist']).toMatchObject({ ok: true, description: 'No blacklist function detected' })
-    expect(s['Proxy/Upgradeable']).toMatchObject({ ok: true, description: 'Not a proxy contract' })
+    // Matching function names cannot rule out a proxy (an EIP-1967 proxy can hide its upgrade functions), so the
+    // pass says what was checked, not "Not a proxy contract".
+    expect(s['Proxy/Upgradeable']).toMatchObject({ ok: true, description: 'No upgrade function in the verified ABI' })
     expect(s['Mint Function'].unknown).toBeUndefined()
   })
 
