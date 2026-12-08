@@ -55,6 +55,15 @@ describe('backfill cursor codec', () => {
 })
 
 describe('txToHistoryRow', () => {
+  // The history marks a reverted transaction; a row the provider never said failed carries no flag.
+  it('carries whether the transaction failed', () => {
+    const base = { hash: '0x1', blockNumber: '10', blockTimestamp: '2026-07-18T00:00:00Z', fromAddress: '0xa', toAddress: '0xb',
+      value: '5', gasPrice: '1', gasUsed: '1', category: 'send', summary: '', possibleSpam: false, erc20Transfers: [] }
+    expect(txToHistoryRow({ ...base, failed: true }).failed).toBe(true)
+    expect(txToHistoryRow({ ...base, failed: false }).failed).toBe(false)
+    expect('failed' in txToHistoryRow(base)).toBe(false)
+  })
+
   it('projects exactly the served fields and fabricates nothing', () => {
     const row = txToHistoryRow({
       hash: '0x1', blockNumber: '10', blockTimestamp: '2026-07-18T00:00:00Z',

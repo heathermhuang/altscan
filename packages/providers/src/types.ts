@@ -39,6 +39,8 @@ export type ProviderTx = {
   category: string       // e.g. 'token transfer', 'contract interaction', 'send'
   summary: string        // human-readable e.g. "Swapped 1.5 BNB for 250 CAKE"
   possibleSpam: boolean
+  /** The transaction reverted. Absent where the source cannot say (the backfill cache stores no status). */
+  failed?: boolean
   erc20Transfers: ProviderErc20Transfer[]
 }
 
@@ -91,7 +93,7 @@ export type ProviderTokenTransfer = {
  */
 export type HistoryRow = Pick<ProviderTx,
   'hash' | 'blockNumber' | 'blockTimestamp' | 'fromAddress' | 'toAddress' |
-  'value' | 'category' | 'summary' | 'possibleSpam'>
+  'value' | 'category' | 'summary' | 'possibleSpam' | 'failed'>
 
 /** Same idea for token transfers. `tokenName` is deliberately absent: the
  *  backfill table does not store it, so serving it would be a lie on the
