@@ -15,6 +15,8 @@ import {
   partitionRangesToCreate,
   coveredUpTo,
   retireOldDexKeySql,
+  retireOldTtKeySql,
+  TT_NATURAL_KEY_IDX,
   retireOldTokensHealIndexSql,
   retireOldTxWhaleIndexSql,
   TOKENS_HEAL_IDX,
@@ -196,6 +198,28 @@ describe('retireOldDexKeySql', () => {
 
   it('then drops the old tx-hash key without blocking writes', () => {
     expect(retireOldDexKeySql(true)).toEqual(['DROP INDEX CONCURRENTLY IF EXISTS dex_tx_log_unique'])
+  })
+})
+
+// ---------------------------------------------------------------------------
+describe('token_transfers natural key', () => {
+  // A TransferBatch log now yields one row per token id, so (tx_hash, log_index) no longer names one row.
+  // ETH's inline writer relies on a unique key for replay safety (onConflictDoNothing); the old key would keep
+  // the first item of each batch and silently drop the rest.
+  it('builds (tx_hash, log_index, token id) on the monolithic table only', () => {
+    const want = `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ${TT_NATURAL_KEY_IDX} ON token_transfers(tx_hash, log_index, COALESCE(token_id, -1))`
+    expect(buildConcurrentIndexList(false, FLOOR)).toContain(want)
+    expect(buildConcurrentIndexList(true, FLOOR).filter(s => s.includes(TT_NATURAL_KEY_IDX))).toEqual([])
+  })
+
+  // Deploy generations overlap and both write the tip, so some unique key must exist at every moment.
+  it('retires nothing until the replacement key is valid', () => {
+    expect(retireOldTtKeySql(false)).toEqual([])
+  })
+
+  // The old key is a table constraint, which DROP INDEX refuses.
+  it('then drops the old (tx_hash, log_index) constraint', () => {
+    expect(retireOldTtKeySql(true)).toEqual(['ALTER TABLE token_transfers DROP CONSTRAINT IF EXISTS token_transfers_tx_hash_log_index_key'])
   })
 })
 

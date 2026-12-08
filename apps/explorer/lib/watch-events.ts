@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 import type { Db } from '@altscan/db'
-import { END_OF_BLOCK, encodeWatchCursor, type WatchCursor } from '@/lib/watch-cursor'
+import { END_OF_BLOCK, NO_ITEM, encodeWatchCursor, type WatchCursor } from '@/lib/watch-cursor'
 import { safeBigInt } from '@/lib/format'
 
 /** apps/indexer/src/token-metadata.ts stores this symbol when a token's metadata could not be read. */
@@ -18,6 +18,9 @@ export type WatchRow = {
   to_address: string | null
   value: string
   token_address: string | null
+  token_id: string | null
+  /** The token id, or -1 when there is none: the last sort key, as numeric arrives as a string. */
+  item: string
   symbol: string | null
   decimals: number | string | null
   timestamp: Date | string
@@ -37,7 +40,7 @@ type EventBase = {
 
 export type WatchEvent =
   | ({ type: 'native'; txIndex: number } & EventBase)
-  | ({ type: 'token'; logIndex: number; token: { address: string; symbol: string | null; decimals: number | null } } & EventBase)
+  | ({ type: 'token'; logIndex: number; tokenId: string | null; token: { address: string; symbol: string | null; decimals: number | null } } & EventBase)
 
 export function toWatchEvent(r: WatchRow): WatchEvent {
   const base: EventBase = {
@@ -58,6 +61,7 @@ export function toWatchEvent(r: WatchRow): WatchEvent {
     type: 'token',
     ...base,
     logIndex: Number(r.idx),
+    tokenId: r.token_id,
     token: {
       address: r.token_address as string,
       symbol: known ? r.symbol : null,
@@ -75,7 +79,7 @@ export const WATCH_WINDOW_BLOCKS = 1200
 export const WATCH_REWIND_BLOCKS = 12
 
 /** A feed position. k = -1 sorts before every event of block b (only used after a rewind; never encoded). */
-type Position = { b: number; k: number; i: number; w: string }
+type Position = { b: number; k: number; i: number; w: string; t: string }
 type BlockRef = { number: number; hash: string }
 
 export type WatchFeed = { events: WatchEvent[]; cursor: string; tip: number; oldestAvailableBlock: number | null; rewound: boolean }
@@ -130,39 +134,41 @@ async function windowEnd(tx: Tx, from: number, tip: number): Promise<BlockRef | 
  */
 function feedSql(watched: string[], from: Position, end: number, bounds: { lo: Date | null; hi: Date | null }, take: number): SQL {
   const list = sql.join(watched.map((a) => sql`${a}`), sql`, `)
-  const pos = sql`(${from.b}::bigint, ${from.k}::int, ${from.i}::int, ${from.w}::varchar)`
+  const pos = sql`(${from.b}::bigint, ${from.k}::int, ${from.i}::int, ${from.w}::varchar, ${from.t}::numeric)`
   const time = (alias: string) => sql.join([
     ...(bounds.lo ? [sql`AND ${sql.raw(alias)}.timestamp >= ${bounds.lo}`] : []),
     ...(bounds.hi ? [sql`AND ${sql.raw(alias)}.timestamp <= ${bounds.hi}`] : []),
   ], sql` `)
   const native = (side: 'from' | 'to') => sql`(
     SELECT t.block_number, t.hash AS tx_hash, 0 AS kind, t.tx_index AS idx, t.${sql.raw(side)}_address AS watched,
-           t.from_address, t.to_address, t.value::text AS value, NULL::varchar AS token_address
+           -1::numeric AS item, t.from_address, t.to_address, t.value::text AS value, NULL::varchar AS token_address,
+           NULL::numeric AS token_id
       FROM transactions t
      WHERE t.${sql.raw(side)}_address IN (${list})
        AND t.block_number BETWEEN ${from.b}::bigint AND ${end}::bigint ${time('t')}
        AND t.status AND t.value > 0
        ${side === 'to' ? sql`AND t.from_address <> t.to_address` : sql``}
-       AND (t.block_number, 0, t.tx_index, t.${sql.raw(side)}_address) > ${pos}
+       AND (t.block_number, 0, t.tx_index, t.${sql.raw(side)}_address, -1::numeric) > ${pos}
      ORDER BY t.block_number, t.tx_index, watched LIMIT ${take})`
   const token = (side: 'from' | 'to') => sql`(
     SELECT tt.block_number, tt.tx_hash, 1 AS kind, tt.log_index AS idx, tt.${sql.raw(side)}_address AS watched,
-           tt.from_address, tt.to_address, tt.value::text AS value, tt.token_address
+           COALESCE(tt.token_id, -1) AS item, tt.from_address, tt.to_address, tt.value::text AS value, tt.token_address,
+           tt.token_id
       FROM token_transfers tt
      WHERE tt.${sql.raw(side)}_address IN (${list})
        AND tt.block_number BETWEEN ${from.b}::bigint AND ${end}::bigint ${time('tt')}
        ${side === 'to' ? sql`AND tt.from_address <> tt.to_address` : sql``}
-       AND (tt.block_number, 1, tt.log_index, tt.${sql.raw(side)}_address) > ${pos}
-     ORDER BY tt.block_number, tt.log_index, watched LIMIT ${take})`
+       AND (tt.block_number, 1, tt.log_index, tt.${sql.raw(side)}_address, COALESCE(tt.token_id, -1)) > ${pos}
+     ORDER BY tt.block_number, tt.log_index, watched, item LIMIT ${take})`
   return sql`
     SELECT p.*, b.hash AS block_hash, b.timestamp, tk.symbol, tk.decimals
       FROM (
         SELECT * FROM (${native('from')} UNION ALL ${native('to')} UNION ALL ${token('from')} UNION ALL ${token('to')}) u
-         ORDER BY block_number, kind, idx, watched LIMIT ${take}
+         ORDER BY block_number, kind, idx, watched, item LIMIT ${take}
       ) p
       JOIN blocks b ON b.number = p.block_number
       LEFT JOIN tokens tk ON tk.address = p.token_address
-     ORDER BY p.block_number, p.kind, p.idx, p.watched`
+     ORDER BY p.block_number, p.kind, p.idx, p.watched, p.item`
 }
 
 /**
@@ -178,7 +184,7 @@ export async function readWatchEvents(db: Db, owner: string, cursor: WatchCursor
     const floor = await retentionFloor(tx)
     const page = (events: WatchEvent[], next: WatchCursor, rewound: boolean): WatchPage =>
       ({ status: 'ok', body: { events, cursor: encodeWatchCursor(next), tip: tip.number, oldestAvailableBlock: floor, rewound } })
-    const endOf = (ref: BlockRef): WatchCursor => ({ b: ref.number, h: ref.hash, k: END_OF_BLOCK, i: 0, w: '' })
+    const endOf = (ref: BlockRef): WatchCursor => ({ b: ref.number, h: ref.hash, k: END_OF_BLOCK, i: 0, w: '', t: NO_ITEM })
 
     // First call: start at the tip. Only events after the client started watching, no backlog.
     if (cursor === null) return page([], endOf(tip), false)
@@ -188,7 +194,7 @@ export async function readWatchEvents(db: Db, owner: string, cursor: WatchCursor
     let rewound = false
     if ((await hashAt(tx, cursor.b)) !== cursor.h) {
       rewound = true
-      from = { b: Math.min(Math.max(cursor.b - WATCH_REWIND_BLOCKS, floor ?? 0), tip.number), k: -1, i: 0, w: '' }
+      from = { b: Math.min(Math.max(cursor.b - WATCH_REWIND_BLOCKS, floor ?? 0), tip.number), k: -1, i: 0, w: '', t: NO_ITEM }
     }
 
     const end = await windowEnd(tx, from.b, tip.number)
@@ -210,6 +216,7 @@ export async function readWatchEvents(db: Db, owner: string, cursor: WatchCursor
     const last = found[limit - 1]
     return page(events, {
       b: Number(last.block_number), h: last.block_hash, k: Number(last.kind) as 0 | 1, i: Number(last.idx), w: last.watched,
+      t: String(last.item),
     }, rewound)
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
