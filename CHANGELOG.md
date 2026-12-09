@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.1.0] - 2026-12-09
+
+Live pages. The homepage, gas tracker, block and transaction lists, DEX trades, whale tracker, transaction pages and address pages now update as blocks are indexed, without a reload. A correctness pass made address and transaction pages report what actually happened: failed transactions are marked everywhere, smart-account wallets read as wallets, verified contracts show their code, and ERC-1155 batch transfers are indexed in full (#368–#393).
+
+### Changed
+- **An address's full history shows new transactions too.** For an address whose history comes from Moralis, the first page of the Transactions tab now adds each new transaction as it is indexed, with no reload and no extra Moralis call (#386).
+- **An address page's balance and newest transactions update live.** The balance, its USD value and page 1 of the Transactions tab follow the chain while the page is open, with no reload (#385).
+- **The Whale Tracker refreshes itself.** An open /whales page shows each new ranking of large transfers as it is taken, without a reload (#384).
+- **DEX trades update live.** New swaps appear at the top of /dex and in its strip as they are indexed, without a reload (#383).
+- **Every age ticks live.** Ages on block pages, address-page lists, /dex and /whales now count up without a reload, and a block page counts its confirmations live (#382).
+- **A pending transaction shows its outcome when it lands.** A transaction page opened while pending switches to Success or Failed, with its block, age and fee, without a reload (#381).
+- **The transaction summary's age ticks live too.** The "Succeeded … ago" sentence on a transaction page keeps time with the Age line (#380).
+- **A transaction's age ticks live.** The Age line on a transaction page counts up every second instead of freezing at the moment the page was cached (#379).
+- **Transaction confirmations update live.** A transaction page counts its confirmations up as blocks are mined, without a reload (#378).
+- **/blocks and /txs update live.** The first page of each list, its block tape or strip included, moves as blocks are indexed and holds still under the pointer, as on the homepage (#377).
+- **The gas tracker updates live.** The block strip, Slow / Standard / Fast and the current base fee or gas price move as blocks are indexed, without a reload (#376).
+- **The homepage Latest Blocks list updates live.** It follows the block tape, so the list, the tape and the Latest Block card always show the same block (#375).
+- **The homepage block tape can be paused, and counts the blocks indexed since you arrived,** as the tapes on altscan.io do (#374).
+- **The homepage Latest Transactions list updates live.** New transactions appear as the block tape moves, and each row's age ticks (#373).
+- **The homepage Price card updates live.** It moves with the Market Cap card, from the same price (#372).
+- **The homepage Market Cap card updates live.** It follows the native price every few seconds (#371).
+- **The homepage 24H Transactions card updates live.** It moves with the block tape, and its "last seconds ago" ticks (#370).
+- **The homepage Latest Block card updates live.** It follows the moving block tape, and its "seconds ago" ticks (#369).
+- **The homepage block tape moves live.** New blocks slide in as they are indexed, instead of the whole tape changing every 30 seconds or so (#368).
+
+### Fixed
+- **Token transfers no longer appear twice after a BNBScan update.** For about two minutes around each indexer deploy, BNBScan could record a block's token transfers twice, so a transaction page listed each one twice. The duplicates are removed (#393).
+- **NFT batch transfers show every item.** An ERC-1155 batch transfer of several token ids now appears once per id in address and token history and in the wallet-watch feed, where it used to be left out. Wallet-watch token events also carry `tokenId` (#392).
+- **Older history pages mark failed transactions too.** Address history served from the long-term cache now shows FAILED for reverted transactions, including every row cached before this change; only Ethereum transactions from before the 2017 Byzantium upgrade, whose receipts carry no status, stay unmarked (#391).
+- **Failed transactions are marked in every address's history.** Reverted transactions read FAILED in the history most address pages show, not only in the newest indexed rows (#390).
+- **One-item ERC-1155 batch transfers show up.** NFT moves sent as a single-item `TransferBatch`, which is most batch sends, are now indexed like any other ERC-1155 transfer and appear in address and token history (#389).
+- **Verifying a contract fills its Code and Read views.** The ABI and source Sourcify holds are saved along with the compiler version, so a verified contract shows its code and readable functions (#388).
+- **Address and transaction pages show what actually happened.** The security check flags risky addresses again, smart-account (EIP-7702) wallets read as wallets with their delegate named, the newest transactions list their event logs, failed transactions are marked in an address's history, and a zero-value send no longer reads as a contract interaction (#387).
+
 ## [0.5.0.0] - 2026-12-07
 
 Altscan for agents and for forks. The explorers gained an OpenAPI spec, OAuth 2.1, wallet watch and an MCP server on altscan.io; a long hardening pass capped every public budget (rate limits, API keys, webhooks, billed provider calls) and kept the web tier standing under crawler load; and a self-hosted copy now presents its own name instead of bnbscan.com's (#238–#366).
@@ -290,7 +324,8 @@ The first release. BNBScan and EthScan go live on one shared codebase, with bloc
 - Unified indexer: one chain-configurable worker for BNB Chain and Ethereum
 - Render hosting: web service + 2 indexer workers + PostgreSQL + Redis
 
-[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.0.0...HEAD
+[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.1.0...HEAD
+[0.5.1.0]: https://github.com/heathermhuang/altscan/compare/v0.5.0.0...v0.5.1.0
 [0.5.0.0]: https://github.com/heathermhuang/altscan/compare/v0.4.0.0...v0.5.0.0
 [0.4.0.0]: https://github.com/heathermhuang/altscan/compare/v0.3.0.0...v0.4.0.0
 [0.3.0.0]: https://github.com/heathermhuang/altscan/compare/v0.2.0.0...v0.3.0.0
