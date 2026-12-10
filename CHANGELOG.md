@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.2.0] - 2026-12-10
+
+A small follow-up to the live pages: the homepage tape's arrival counter reads correctly for a single block (#397).
+
+### Fixed
+- **The homepage tape counts one block correctly.** The live counter under the tape now reads "1 block indexed since you arrived" instead of "1 blocks" (#397).
+
 ## [0.5.1.0] - 2026-12-09
 
 Live pages. The homepage, gas tracker, block and transaction lists, DEX trades, whale tracker, transaction pages and address pages now update as blocks are indexed, without a reload. A correctness pass made address and transaction pages report what actually happened: failed transactions are marked everywhere, smart-account wallets read as wallets, verified contracts show their code, and ERC-1155 batch transfers are indexed in full (#368–#393).
@@ -324,7 +331,8 @@ The first release. BNBScan and EthScan go live on one shared codebase, with bloc
 - Unified indexer: one chain-configurable worker for BNB Chain and Ethereum
 - Render hosting: web service + 2 indexer workers + PostgreSQL + Redis
 
-[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.1.0...HEAD
+[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.2.0...HEAD
+[0.5.2.0]: https://github.com/heathermhuang/altscan/compare/v0.5.1.0...v0.5.2.0
 [0.5.1.0]: https://github.com/heathermhuang/altscan/compare/v0.5.0.0...v0.5.1.0
 [0.5.0.0]: https://github.com/heathermhuang/altscan/compare/v0.4.0.0...v0.5.0.0
 [0.4.0.0]: https://github.com/heathermhuang/altscan/compare/v0.3.0.0...v0.4.0.0
