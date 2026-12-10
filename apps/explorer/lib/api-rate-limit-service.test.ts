@@ -56,9 +56,11 @@ describe('checkIpRateLimit for the altscan service', () => {
     }
   })
 
+  // Each IP-limited test below needs a bucket nobody else has used: a shared IP would start the
+  // second test with the first one's 100 requests already spent.
   it('ignores the client header without a valid token', async () => {
     process.env.ALTSCAN_SERVICE_TOKEN = TOKEN
-    const ip = `198.51.100.${Math.floor(Math.random() * 200)}`
+    const ip = '198.51.100.10'
     const spoof = new Headers({ 'x-forwarded-for': ip, [SERVICE_TOKEN_HEADER]: 'nope', [SERVICE_CLIENT_HEADER]: 'status-feed' })
     let allowed = 0
     for (let i = 0; i < 150; i++) if (await checkIpRateLimit(spoof)) allowed++
@@ -67,7 +69,7 @@ describe('checkIpRateLimit for the altscan service', () => {
 
   it('limits a request with a wrong token by IP, like any other', async () => {
     process.env.ALTSCAN_SERVICE_TOKEN = TOKEN
-    const ip = `198.51.100.${Math.floor(Math.random() * 200)}`
+    const ip = '198.51.100.11'
     const wrong = new Headers({ 'x-forwarded-for': ip, [SERVICE_TOKEN_HEADER]: 'nope' })
     let allowed = 0
     for (let i = 0; i < 150; i++) if (await checkIpRateLimit(wrong)) allowed++
