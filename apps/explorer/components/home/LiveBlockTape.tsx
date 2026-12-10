@@ -13,6 +13,7 @@ const MAX_LEAVING = 4
 // Fixed locale: the same string on server and client, so hydration cannot mismatch.
 const fmt = (n: number) => n.toLocaleString('en-US')
 const onAside = (t: EventTarget) => t instanceof Element && t.closest('.tp-aside') !== null
+export const blocksWord = (n: number) => (n === 1 ? 'block' : 'blocks')
 
 /**
  * The homepage tape, live. The server's tape (`tape`, from the cached page) is the first frame, so
@@ -154,7 +155,7 @@ export function LiveBlockTape({ tape, chainName }: { tape: string; chainName: st
           <span className="tp-aside">
             {/* Rendered from the first paint and hidden until there is a count, so the band never shifts. */}
             <span className={since > 0 ? undefined : 'invisible'}>
-              <b className="text-ink font-medium">{fmt(since)}</b> blocks indexed since you arrived
+              <b className="text-ink font-medium">{fmt(since)}</b> {blocksWord(since)} indexed since you arrived
             </span>
             <button
               type="button"
