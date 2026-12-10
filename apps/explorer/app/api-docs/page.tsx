@@ -4,7 +4,8 @@ import { AdReserve } from '@/components/ads/AdReserve'
 import { Badge } from '@/components/ui/Badge'
 import { CodeBlock } from '@/components/ui/CodeBlock'
 import type { Metadata } from 'next'
-import { IP_REQUESTS_PER_MINUTE, KEY_REQUESTS_PER_MINUTE, LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT, QUERY_DEFAULT_LIMIT, QUERY_MAX_LIMIT, QUERY_MAX_OFFSET, VERIFY_REQUESTS_PER_MINUTE } from '@/lib/api-limits'
+import { ETHERSCAN_MAX_OFFSET, ETHERSCAN_MAX_WINDOW, IP_REQUESTS_PER_MINUTE, KEY_REQUESTS_PER_MINUTE, LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT, QUERY_DEFAULT_LIMIT, QUERY_MAX_LIMIT, QUERY_MAX_OFFSET, VERIFY_REQUESTS_PER_MINUTE } from '@/lib/api-limits'
+import { ETHERSCAN_ACTIONS } from '@/lib/etherscan-actions'
 import { WATCH_MAX_ADDRESSES } from '@/lib/watch-addresses'
 
 export const revalidate = false
@@ -373,6 +374,50 @@ const endpoints: Endpoint[] = [
       { name: 'owner', type: 'string', required: true, description: 'Owner address of the key (0x-prefixed), as a query parameter' },
     ],
     exampleResponse: JSON.stringify({ revoked: 1 }, null, 2),
+  },
+  {
+    method: 'GET',
+    path: '/api',
+    description:
+      'Etherscan-compatible endpoint: Etherscan\u2019s parameter names and response envelope, so a tool written for Etherscan can point at this explorer. ' +
+      `Supported: ${Object.entries(ETHERSCAN_ACTIONS).map(([m, a]) => `${m} (${a.join(', ')})`).join('; ')}. ` +
+      'proxy, balance and gettxreceiptstatus read the node. txlist and tokentx read the index, which keeps recent blocks only: indexedFromBlock says where it starts, and startBlockIndexed: false means the asked block range starts below it, so older rows may exist. ' +
+      'Fields the index does not hold are left out (cumulativeGasUsed, functionName); inputTruncated: true marks calldata the index holds only the start of. ' +
+      'GET only. A parameter that would change the answer and is not supported is refused, not ignored: balance takes tag=latest only, eth_call takes to, data and tag (no from, value or gas), eth_getBlockByNumber answers transaction hashes (boolean=false), and a chainid other than this chain\u2019s is refused. An endblock of 99999999 means no upper bound. ' +
+      'apikey is accepted and ignored: requests share the keyless per-IP limit. Any other module or action answers status "0".',
+    params: [
+      { name: 'module', type: 'string', required: true, description: `One of: ${Object.keys(ETHERSCAN_ACTIONS).join(', ')}` },
+      { name: 'action', type: 'string', required: true, description: 'An action of that module, e.g. txlist' },
+      { name: 'address', type: 'string', required: false, description: 'account and contract actions, eth_getCode, eth_getTransactionCount: the address (0x-prefixed)' },
+      { name: 'startblock, endblock', type: 'number', required: false, description: 'txlist, tokentx: block range (default: every indexed block)' },
+      { name: 'page, offset', type: 'number', required: false, description: `txlist, tokentx: 1-based page and rows per page (default: 1 and ${ETHERSCAN_MAX_OFFSET}; an offset above ${ETHERSCAN_MAX_OFFSET}, or a page that ends past row ${ETHERSCAN_MAX_WINDOW}, is refused)` },
+      { name: 'sort', type: 'string', required: false, description: 'txlist, tokentx: "asc" (default) or "desc"' },
+      { name: 'contractaddress', type: 'string', required: false, description: 'tokentx: only this token' },
+      { name: 'txhash', type: 'string', required: false, description: 'gettxreceiptstatus, eth_getTransactionByHash, eth_getTransactionReceipt' },
+      { name: 'tag, boolean, to, data', type: 'string', required: false, description: 'proxy actions, as Etherscan takes them (tag defaults to latest; boolean must be false)' },
+      { name: 'chainid', type: 'number', required: false, description: 'Optional; must be this chain\u2019s id when sent' },
+    ],
+    exampleResponse: JSON.stringify(
+      {
+        status: '1',
+        message: 'OK',
+        result: [
+          {
+            blockNumber: '42000000',
+            timeStamp: '1700000000',
+            hash: '0x123...',
+            from: '0xaaa...',
+            to: '0xbbb...',
+            value: '1000000000000000000',
+            isError: '0',
+          },
+        ],
+        indexedFromBlock: 41800000,
+        startBlockIndexed: false,
+      },
+      null,
+      2
+    ),
   },
   {
     method: 'POST',

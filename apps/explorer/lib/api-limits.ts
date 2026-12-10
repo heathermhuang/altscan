@@ -31,5 +31,9 @@ export const QUERY_MAX_LIMIT = 100
  * row up to the statement timeout, for any anonymous caller; narrow with blockFrom/blockTo.
  */
 export const QUERY_MAX_OFFSET = 10_000
+/** GET /api (Etherscan-compatible) txlist and tokentx: rows per page; a larger `offset` is refused (lib/etherscan-api.ts). */
+export const ETHERSCAN_MAX_OFFSET = 1000
+/** GET /api txlist and tokentx: deepest row a page may end on, Etherscan's own `page x offset` bound. */
+export const ETHERSCAN_MAX_WINDOW = 10_000
 /** The OAuth endpoints that mint something, per client IP (lib/oauth.ts). */
 export const OAUTH_MINT_REQUESTS_PER_MINUTE = 20

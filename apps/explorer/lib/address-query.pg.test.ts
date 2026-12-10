@@ -621,4 +621,101 @@ describe.skipIf(!PG_URL)('POST /api/v1/query filter.address — against a real P
       expect(got.filter(r => Number(r.blockNumber) === 7000)).toHaveLength(1)
     })
   })
+
+  // GET /api txlist and tokentx (lib/etherscan-data.ts): the same two-arm read, with Etherscan's
+  // oldest-first default, a tie-break inside a block, and the block hash and token metadata joined on.
+  describe('the Etherscan-compatible lists', () => {
+    const deps = async () => (await import('./etherscan-data')).etherscanDeps
+    const all = { blockFrom: undefined, blockTo: undefined }
+
+    // Columns the lists read that the fixture above has no other use for. Rolled back with the cutoff.
+    beforeAll(async () => {
+      await conn.unsafe('BEGIN')
+      await conn.unsafe(`
+        ALTER TABLE blocks ADD COLUMN hash VARCHAR(66);
+        UPDATE blocks SET hash = '0x' || md5('bh' || number) || md5('bi' || number);
+        ALTER TABLE tokens ADD COLUMN decimals INTEGER NOT NULL DEFAULT 18;
+        UPDATE tokens SET decimals = 6 WHERE address = '${T1}';
+        UPDATE tokens SET name = 'Unknown', symbol = '???' WHERE address = '${T2}';
+      `)
+    }, 120_000)
+
+    afterAll(async () => {
+      await conn?.unsafe('ROLLBACK')
+    })
+
+    it('txlist pages through a block in tx_index order, each row with its block hash', async () => {
+      const range = { blockFrom: 4005, blockTo: 4010 }
+      const want = (await conn.unsafe(
+        `SELECT t.hash, b.hash AS block_hash FROM transactions t JOIN blocks b ON b.number = t.block_number
+         WHERE (t.from_address = $1 OR t.to_address = $1) AND t.block_number BETWEEN 4005 AND 4010
+         ORDER BY t.block_number, t.tx_index`, [W],
+      )) as unknown as { hash: string; block_hash: string }[]
+      expect(want).toHaveLength(24)
+      const { txs } = await deps()
+      for (const order of ['asc', 'desc'] as const) {
+        const got = []
+        for (let offset = 0; offset < 28; offset += 7) got.push(...await txs(W, range, { order, limit: 7, offset }))
+        const expected = order === 'asc' ? want : [...want].reverse()
+        expect(got.map(r => [r.hash, r.blockHash]), order).toEqual(expected.map(r => [r.hash, r.block_hash]))
+      }
+    })
+
+    it('txlist holds a self-send once and a creation with no `to`', async () => {
+      const rows = await (await deps()).txs(Y, all, { order: 'asc', limit: 1000, offset: 0 })
+      const [{ n }] = await conn.unsafe(`SELECT count(*)::int AS n FROM transactions WHERE from_address = $1 OR to_address = $1`, [Y]) as unknown as { n: number }[]
+      expect(rows).toHaveLength(n)
+      expect(rows.filter(r => r.blockNumber === 5121)).toHaveLength(1)
+      expect(rows.find(r => r.blockNumber === 6273)?.toAddress).toBeNull()
+      expect(rows.map(r => r.blockNumber)).toEqual([...rows.map(r => r.blockNumber)].sort((a, b) => a - b))
+    })
+
+    it('tokentx joins token metadata, and reports none for a failed-fetch placeholder', async () => {
+      const rows = await (await deps()).transfers(Y, undefined, all, { order: 'desc', limit: 1000, offset: 0 })
+      const [{ n }] = await conn.unsafe(`SELECT count(*)::int AS n FROM token_transfers WHERE (from_address = $1 OR to_address = $1) AND token_id IS NULL`, [Y]) as unknown as { n: number }[]
+      expect(rows).toHaveLength(n)
+      const one = rows.find(r => r.tokenAddress === T1)
+      const two = rows.find(r => r.tokenAddress === T2)
+      expect(one).toMatchObject({ tokenName: 'One', tokenSymbol: 'ONE', tokenDecimals: 6 })
+      expect(one?.blockHash).toMatch(/^0x[0-9a-f]{64}$/)
+      expect(two).toMatchObject({ tokenName: null, tokenSymbol: null, tokenDecimals: null })
+    })
+
+    it('tokentx carries its transaction\'s fields when the index holds the transaction, and none otherwise', async () => {
+      const [first] = await (await deps()).transfers(Y, undefined, all, { order: 'asc', limit: 1, offset: 0 })
+      const [want] = await conn.unsafe(`SELECT tx_index, gas FROM transactions WHERE hash = $1`, [first.txHash]) as unknown as { tx_index: number; gas: string }[]
+      expect(first.tx).toMatchObject({ txIndex: want.tx_index, gas: BigInt(want.gas), nonce: null })
+      await conn.unsafe(`DELETE FROM transactions WHERE hash = $1`, [first.txHash])
+      const [again] = await (await deps()).transfers(Y, undefined, all, { order: 'asc', limit: 1, offset: 0 })
+      expect(again.tx).toBeNull()
+    })
+
+    it('tokentx narrows to one contract, and holds no NFT transfer', async () => {
+      const { transfers } = await deps()
+      const t1 = await transfers(Y, T1, all, { order: 'asc', limit: 1000, offset: 0 })
+      expect(t1.length).toBeGreaterThan(0)
+      expect(t1.every(r => r.tokenAddress === T1)).toBe(true)
+      // N2 moves only NFTs: thousands of rows, none of them a token transfer.
+      expect(await transfers(N2, undefined, all, { order: 'asc', limit: 10, offset: 0 })).toEqual([])
+    })
+
+    it('txlist starts at the published retention cutoff, which cutoffBlock reports', async () => {
+      const { txs, cutoffBlock } = await deps()
+      expect(await cutoffBlock()).toBeNull()
+      await conn.unsafe(`UPDATE indexer_cursor SET compact_cutoff_block = ${CUTOFF_BLOCK} WHERE id = 1`)
+      expect(await cutoffBlock()).toBe(CUTOFF_BLOCK)
+      const rows = await txs(Y, all, { order: 'asc', limit: 5, offset: 0 })
+      expect(rows).toHaveLength(5)
+      expect(rows.every(r => r.blockNumber >= CUTOFF_BLOCK)).toBe(true)
+    })
+
+    it('tokentx starts at the same cutoff: retention keeps rows below it in the straddling partition', async () => {
+      const { transfers } = await deps()
+      const rows = await transfers(Y, undefined, all, { order: 'asc', limit: 1000, offset: 0 })
+      expect(rows.length).toBeGreaterThan(0)
+      expect(rows.every(r => r.blockNumber >= CUTOFF_BLOCK)).toBe(true)
+      const [{ n }] = await conn.unsafe(`SELECT count(*)::int AS n FROM token_transfers WHERE (from_address = $1 OR to_address = $1) AND token_id IS NULL AND block_number < ${CUTOFF_BLOCK}`, [Y]) as unknown as { n: number }[]
+      expect(n).toBeGreaterThan(0)
+    })
+  })
 })

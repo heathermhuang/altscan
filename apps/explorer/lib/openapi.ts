@@ -15,6 +15,7 @@
  */
 import type { ChainConfig } from '@altscan/chain-config'
 import { API_SURFACE } from '@/lib/api-surface'
+import { ETHERSCAN_ACTIONS } from '@/lib/etherscan-actions'
 import { ADDRESS_PATTERN, HASH_PATTERN } from './hex'
 import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from './api-limits'
 import { TOKEN_TYPES } from './token-type-label'
@@ -189,6 +190,38 @@ type Operation = { operationId: string; parameters?: Schema[]; responses: Record
 
 /** One operation per API_SURFACE path (the test fails on a missing or extra key). */
 export const OPERATIONS: Record<string, Operation> = {
+  '/api': {
+    operationId: 'etherscanCompatible',
+    parameters: [
+      { name: 'module', in: 'query', required: true, schema: { type: 'string', enum: Object.keys(ETHERSCAN_ACTIONS) } },
+      { name: 'action', in: 'query', required: true, description: 'An action of the module, named as Etherscan names it.', schema: { type: 'string', enum: Object.values(ETHERSCAN_ACTIONS).flat() } },
+      { name: 'chainid', in: 'query', required: false, description: 'Optional. Refused unless it is this chain\'s id.', schema: { type: 'integer' } },
+    ],
+    responses: {
+      200: json('Etherscan\'s envelope, or for module=proxy the node\'s answer in a JSON-RPC envelope. A refused request is a 200 with status "0" (proxy: an `error`).', {
+        oneOf: [
+          {
+            type: 'object',
+            required: ['status', 'message', 'result'],
+            properties: {
+              status: str('"1" on success, "0" otherwise (an empty list included).', { enum: ['0', '1'] }),
+              message: str(),
+              result: { description: 'The answer; on status "0", the reason as a string, or an empty list.' },
+              indexedFromBlock: { ...orNull(int()), description: 'txlist and tokentx: the first block the index holds; null when unknown.' },
+              startBlockIndexed: { ...orNull({ type: 'boolean' }), description: 'txlist and tokentx: false when the asked block range starts below indexedFromBlock, so older rows may exist. True does not say the index has reached the tip.' },
+            },
+          },
+          {
+            type: 'object',
+            required: ['jsonrpc', 'id'],
+            properties: { jsonrpc: str(), id: int(), result: {}, error: { type: 'object' } },
+          },
+        ],
+      }),
+      429: json('Rate limit exceeded for this client IP, in Etherscan\'s envelope.', { type: 'object' }),
+      503: json('The node or the index could not be read. Retry after the Retry-After interval.', { type: 'object' }),
+    },
+  },
   '/api/v1/stats': {
     operationId: 'getStats',
     responses: { 200: json('Network stats.', ref('Stats')), 429: RATE_LIMITED },
