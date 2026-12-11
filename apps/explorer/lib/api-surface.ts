@@ -9,6 +9,8 @@
  * `routeFile` is only needed when the on-disk path cannot be derived from the
  * advertised path by the ':param' -> '[address]' rule.
  */
+import { ETHERSCAN_ACTIONS } from './etherscan-actions'
+
 type ApiEndpoint = {
   path: string
   summary: string
@@ -27,4 +29,5 @@ export const API_SURFACE: readonly ApiEndpoint[] = [
   { path: '/api/v1/tokens', summary: 'token list', catalogAnchor: true },
   { path: '/api/v1/tokens/:contract', summary: 'one token (metadata + indexed holder count) and `lookalike`: the well-known token its name or symbol imitates, or null when it matches none (not a safety verdict); `directionalControls`: whether the name or symbol holds Unicode direction controls', catalogAnchor: false, routeFile: 'api/v1/tokens/[address]/route.ts' },
   { path: '/api/v1/contracts/:address', summary: 'verified-contract metadata', catalogAnchor: false },
+  { path: '/api', summary: `Etherscan-compatible: \`?module=…&action=…\` with Etherscan's parameter names and response envelope. ${Object.entries(ETHERSCAN_ACTIONS).map(([m, a]) => `${m}: ${a.join(', ')}`).join('; ')}. proxy, balance and gettxreceiptstatus read the node; txlist and tokentx read the index, which keeps recent blocks only: \`indexedFromBlock\` says where it starts and \`startBlockIndexed\`: false means the asked block range starts below it. GET only; an unsupported parameter that would change the answer is refused (balance \`tag\` other than latest, eth_call \`from\`/\`value\`/\`gas\`, \`boolean=true\`, another chain's \`chainid\`). \`apikey\` is ignored`, catalogAnchor: false, routeFile: 'api/route.ts' },
 ]
