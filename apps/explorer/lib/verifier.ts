@@ -37,6 +37,8 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
   abi?: unknown[] | null
   /** The source files, one as it is, several each under a `// File: <path>` line; null when none is usable. */
   sourceCode?: string | null
+  /** The compiled contract's name, the part of compilation.fullyQualifiedName after its last colon; null when absent. */
+  contractName?: string | null
 }> {
   // The address goes into the request path, so nothing but an address reaches it, whatever a
   // future caller forgot to check: `../` would walk to another endpoint on sourcify.dev.
@@ -56,8 +58,9 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
     const abi = readAbi(response.data?.abi)
     const fqn = response.data?.compilation?.fullyQualifiedName
     const sourceCode = readSources(response.data?.sources, typeof fqn === 'string' ? fqn.slice(0, fqn.lastIndexOf(':')) : null)
-    if (match === 'exact_match') return { verified: true, match: 'full', source: 'full', compilerVersion, abi, sourceCode }
-    if (match === 'match') return { verified: true, match: 'partial', source: 'partial', compilerVersion, abi, sourceCode }
+    const contractName = readContractName(fqn)
+    if (match === 'exact_match') return { verified: true, match: 'full', source: 'full', compilerVersion, abi, sourceCode, contractName }
+    if (match === 'match') return { verified: true, match: 'partial', source: 'partial', compilerVersion, abi, sourceCode, contractName }
     return { verified: false }
   } catch (e) {
     swallow('verify/sourcify', e)
@@ -66,6 +69,13 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
 }
 
 const MAX_STORED_BYTES = 1_000_000
+
+/** `contracts/Token.sol:Token` → `Token`. A Solidity or Vyper identifier, or null: an outsider picks what Sourcify holds. */
+export function readContractName(fqn: unknown): string | null {
+  if (typeof fqn !== 'string') return null
+  const name = fqn.slice(fqn.lastIndexOf(':') + 1)
+  return /^[A-Za-z_$][A-Za-z0-9_$]{0,255}$/.test(name) ? name : null
+}
 
 function readAbi(abi: unknown): unknown[] | null {
   if (!Array.isArray(abi)) return null
@@ -90,11 +100,13 @@ function readSources(sources: unknown, mainPath: string | null): string | null {
 export async function triggerSourcifyVerification(
   address: string,
   chain: VerifierChain,
-): Promise<{ success: boolean; compilerVersion?: string | null; abi?: unknown[] | null; sourceCode?: string | null; error?: string }> {
+): Promise<{ success: boolean; compilerVersion?: string | null; abi?: unknown[] | null; sourceCode?: string | null; contractName?: string | null; error?: string }> {
   // POST to Sourcify is complex (requires source files), so for our purposes:
   // Just check if already verified and return the status
   const result = await checkSourcify(address, chain.chainId)
-  if (result.verified) return { success: true, compilerVersion: result.compilerVersion ?? null, abi: result.abi ?? null, sourceCode: result.sourceCode ?? null }
+  if (result.verified) {
+    return { success: true, compilerVersion: result.compilerVersion ?? null, abi: result.abi ?? null, sourceCode: result.sourceCode ?? null, contractName: result.contractName ?? null }
+  }
   return {
     success: false,
     error: `Contract source not found on Sourcify for ${chain.name} (chain ID ${chain.chainId}). Upload source files to sourcify.dev first.`,

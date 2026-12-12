@@ -211,6 +211,23 @@ describe('module=account', () => {
     expect(body.result[0]).not.toHaveProperty('tokenSymbol')
   })
 
+  it('tokentx with contractaddress and no address lists every transfer of that token, as Etherscan does', async () => {
+    const d = deps()
+    const { body } = await call(`module=account&action=tokentx&contractaddress=0x${'77'.repeat(20)}&sort=desc`, d)
+    expect(d.transfers).toHaveBeenCalledWith(undefined, '0x' + '77'.repeat(20), { blockFrom: undefined, blockTo: undefined }, { order: 'desc', limit: 1000, offset: 0 })
+    expect(body.status).toBe('1')
+  })
+
+  it.each([
+    ['neither address nor contractaddress', ''],
+    ['a bad address beside a good contractaddress', `&address=0x1&contractaddress=0x${'77'.repeat(20)}`],
+  ])('tokentx refuses %s', async (_label, q) => {
+    const d = deps()
+    const { body } = await call(`module=account&action=tokentx${q}`, d)
+    expect(body.result).toBe('Error! Invalid address format')
+    expect(d.transfers).not.toHaveBeenCalled()
+  })
+
   it('tokentx refuses a bad contractaddress', async () => {
     const { body } = await call(`module=account&action=tokentx&address=${A}&contractaddress=0x1`)
     expect(body.result).toBe('Error! Invalid contract address format')
@@ -224,7 +241,7 @@ describe('module=account', () => {
 })
 
 describe('module=contract', () => {
-  const verified = { verified: true, abi: [{ type: 'function', name: 'f' }], sourceCode: 'contract C {}', compilerVersion: 'v0.8.20', license: 'MIT' }
+  const verified = { verified: true, abi: [{ type: 'function', name: 'f' }], sourceCode: 'contract C {}', compilerVersion: 'v0.8.20', license: 'MIT', contractName: 'C' }
 
   it('getabi answers the ABI as a JSON string', async () => {
     const { body } = await call(`module=contract&action=getabi&address=${A}`, deps({ contract: vi.fn(async () => verified) }))
@@ -253,14 +270,20 @@ describe('module=contract', () => {
   it('getsourcecode answers one entry with the fields the registry holds', async () => {
     const { body } = await call(`module=contract&action=getsourcecode&address=${A}`, deps({ contract: vi.fn(async () => verified) }))
     expect(body).toEqual({ status: '1', message: 'OK', result: [{
-      SourceCode: 'contract C {}', ABI: '[{"type":"function","name":"f"}]', CompilerVersion: 'v0.8.20', LicenseType: 'MIT',
+      SourceCode: 'contract C {}', ContractName: 'C', ABI: '[{"type":"function","name":"f"}]', CompilerVersion: 'v0.8.20', LicenseType: 'MIT',
     }] })
+  })
+
+  it('getsourcecode leaves ContractName out for a contract verified before names were stored, never an empty one', async () => {
+    const { body } = await call(`module=contract&action=getsourcecode&address=${A}`, deps({ contract: vi.fn(async () => ({ ...verified, contractName: null })) }))
+    expect(body.result[0]).not.toHaveProperty('ContractName')
+    expect(body.result[0]).toMatchObject({ SourceCode: 'contract C {}' })
   })
 
   it('getsourcecode answers an unverified contract as Etherscan does', async () => {
     const { body } = await call(`module=contract&action=getsourcecode&address=${A}`)
     expect(body).toEqual({ status: '1', message: 'OK', result: [{
-      SourceCode: '', ABI: 'Contract source code not verified', CompilerVersion: '', LicenseType: '',
+      SourceCode: '', ContractName: '', ABI: 'Contract source code not verified', CompilerVersion: '', LicenseType: '',
     }] })
   })
 })

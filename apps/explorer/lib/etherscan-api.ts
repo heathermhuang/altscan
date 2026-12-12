@@ -12,6 +12,7 @@
  *    block range starts below it; null when unknown). True says only that: the index can still
  *    be behind the tip.
  *  - getabi, getsourcecode: this explorer's verified-contract registry.
+ *  - tokentx with contractaddress and no address: every transfer of that token, as Etherscan answers it.
  *
  * A field the index does not hold is left out, never filled in (cumulativeGasUsed, functionName,
  * a transfer's transaction fields once its transaction row is gone): a placeholder would be read
@@ -74,6 +75,8 @@ export type ContractRow = {
   sourceCode: string | null
   compilerVersion: string | null
   license: string | null
+  /** null for a contract verified before the registry stored names. */
+  contractName: string | null
 }
 
 /** Everything the handlers read. Each may reject; the handler answers 503. lib/etherscan-data.ts is the real one. */
@@ -82,8 +85,8 @@ export type EtherscanDeps = {
   /** The node's raw JSON-RPC result for an ethers action. */
   rpc(request: PerformActionRequest): Promise<unknown>
   txs(address: string, range: BlockRange, page: ListPage): Promise<TxRow[]>
-  /** ERC-20 transfers; `token` narrows to one contract. */
-  transfers(address: string, token: string | undefined, range: BlockRange, page: ListPage): Promise<TransferRow[]>
+  /** ERC-20 transfers of `address`, of `token`, or of both; at least one is set. */
+  transfers(address: string | undefined, token: string | undefined, range: BlockRange, page: ListPage): Promise<TransferRow[]>
   contract(address: string): Promise<ContractRow | null>
   /** First block the index still holds; null when unknown. */
   cutoffBlock(): Promise<number | null>
@@ -257,10 +260,11 @@ const account: Record<string, Handler> = {
   },
 
   async tokentx(p, deps) {
-    const address = addressParam(p)
-    if (!address) return notOk(INVALID_ADDRESS)
     const token = p.has('contractaddress') ? addressParam(p, 'contractaddress') : undefined
     if (token === null) return notOk('Error! Invalid contract address format')
+    // Etherscan takes either or both: an address's transfers, a token's, or one address's of one token.
+    const address = p.has('address') || !token ? addressParam(p) : undefined
+    if (address === null) return notOk(INVALID_ADDRESS)
     const list = listParams(p)
     if ('error' in list) return notOk(list.error)
     const [rows, cutoff, tip] = await Promise.all([deps.transfers(address, token, list.range, list.page), deps.cutoffBlock(), deps.tip()])
@@ -287,6 +291,8 @@ const contract: Record<string, Handler> = {
     const row = await deps.contract(address)
     return ok([{
       SourceCode: row?.sourceCode ?? '',
+      // Empty for an unverified contract, as Etherscan answers it; left out when verified before names were stored.
+      ...(row?.verified && row.contractName === null ? {} : { ContractName: row?.contractName ?? '' }),
       ABI: row?.abi ? abiText(row.abi) : row?.verified ? ABI_NOT_STORED : NOT_VERIFIED,
       CompilerVersion: row?.compilerVersion ?? '',
       LicenseType: row?.license ?? '',

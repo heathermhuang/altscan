@@ -4,7 +4,7 @@
 import { eq, gte, inArray, isNull } from 'drizzle-orm'
 import type { PerformActionRequest } from 'ethers'
 import { db, schema } from './db'
-import { selectByAddress } from './address-query'
+import { selectByAddress, selectInTimeOrder } from './address-query'
 import { rangeConditions } from './block-range'
 import { chainConfig } from './chain'
 import { fetchChainTip } from './chain-tip'
@@ -64,8 +64,11 @@ export const etherscanDeps: EtherscanDeps = {
     // ERC-20 only, as Etherscan's tokentx is: an NFT transfer carries a token id.
     conditions.push(isNull(schema.tokenTransfers.tokenId))
     if (token) conditions.push(eq(schema.tokenTransfers.tokenAddress, token))
-    const rows = await selectByAddress(db, schema.tokenTransfers, address, conditions, { ...page, tieBreak: schema.tokenTransfers.logIndex }) as
-      (typeof schema.tokenTransfers.$inferSelect)[]
+    const order = { ...page, tieBreak: schema.tokenTransfers.logIndex }
+    // A token alone walks its (token_address, timestamp) index, as POST /api/v1/query's filter.tokenAddress does.
+    const rows = await (address
+      ? selectByAddress(db, schema.tokenTransfers, address, conditions, order)
+      : selectInTimeOrder(db, schema.tokenTransfers, conditions, order)) as (typeof schema.tokenTransfers.$inferSelect)[]
     const tokenAddresses = [...new Set(rows.map((r) => r.tokenAddress))]
     const txHashes = [...new Set(rows.map((r) => r.txHash))]
     const [hashes, txRows, tokens] = await Promise.all([
@@ -106,6 +109,7 @@ export const etherscanDeps: EtherscanDeps = {
         sourceCode: schema.contracts.sourceCode,
         compilerVersion: schema.contracts.compilerVersion,
         license: schema.contracts.license,
+        contractName: schema.contracts.contractName,
       })
       .from(schema.contracts).where(eq(schema.contracts.address, address)).limit(1)
     return row ? { ...row, verified: row.verifiedAt !== null } : null

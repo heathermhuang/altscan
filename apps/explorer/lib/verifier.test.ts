@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const get = vi.hoisted(() => vi.fn())
 vi.mock('axios', () => ({ default: { get } }))
 
-import { checkSourcify, triggerSourcifyVerification } from '@/lib/verifier'
+import { checkSourcify, readContractName, triggerSourcifyVerification } from '@/lib/verifier'
 import { resetSwallowThrottle } from '@/lib/observability'
 
 const ETH_USDT = '0xdAC17F958D2ee523a2206206994597C13D831ec7'
@@ -48,9 +48,9 @@ describe('checkSourcify', () => {
 
   it('maps exact_match to full and match to partial', async () => {
     get.mockResolvedValueOnce(verified('exact_match', 1))
-    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'full', source: 'full', compilerVersion: COMPILER, abi: null, sourceCode: null })
+    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'full', source: 'full', compilerVersion: COMPILER, abi: null, sourceCode: null, contractName: null })
     get.mockResolvedValueOnce(verified('match', 1))
-    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'partial', source: 'partial', compilerVersion: COMPILER, abi: null, sourceCode: null })
+    await expect(checkSourcify(ETH_USDT, 1)).resolves.toEqual({ verified: true, match: 'partial', source: 'partial', compilerVersion: COMPILER, abi: null, sourceCode: null, contractName: null })
   })
 
   // It used to ask for the compilation block only, so a verified contract was saved with no ABI and no
@@ -107,6 +107,20 @@ describe('checkSourcify', () => {
     expect(r[field as 'abi' | 'sourceCode']).toBeNull()
   })
 
+  it('reads the contract name from fullyQualifiedName', async () => {
+    get.mockResolvedValue(verified('exact_match', 1, { compilerVersion: COMPILER, fullyQualifiedName: 'contracts/Factory.sol:UniswapV3Factory' }))
+    await expect(checkSourcify(ETH_USDT, 1)).resolves.toMatchObject({ verified: true, contractName: 'UniswapV3Factory' })
+  })
+
+  it.each([
+    ['no fullyQualifiedName', undefined],
+    ['a non-string', 8],
+    ['an empty name', 'A.sol:'],
+    ['a name that is not an identifier', 'A.sol:<script>'],
+  ])('contractName is null with %s', (_label, fqn) => {
+    expect(readContractName(fqn)).toBeNull()
+  })
+
   it('returns compilerVersion exactly as Sourcify reports it', async () => {
     get.mockResolvedValue(verified('match', 1, { compilerVersion: '0.8.26+commit.8a97fa7a', language: 'Solidity' }))
     expect((await checkSourcify(ETH_USDT, 1)).compilerVersion).toBe('0.8.26+commit.8a97fa7a')
@@ -153,12 +167,12 @@ describe('checkSourcify', () => {
 describe('triggerSourcifyVerification', () => {
   it('succeeds with compilerVersion null when Sourcify reports none', async () => {
     get.mockResolvedValue(verified('match', 1, NO_COMPILATION))
-    await expect(triggerSourcifyVerification(ETH_USDT, CHAINS[0])).resolves.toEqual({ success: true, compilerVersion: null, abi: null, sourceCode: null })
+    await expect(triggerSourcifyVerification(ETH_USDT, CHAINS[0])).resolves.toEqual({ success: true, compilerVersion: null, abi: null, sourceCode: null, contractName: null })
   })
 
   it.each(CHAINS)('looks up chain $chainId and succeeds when Sourcify has the contract', async (chain) => {
     get.mockResolvedValue(verified('match', chain.chainId))
-    await expect(triggerSourcifyVerification(ETH_USDT, chain)).resolves.toEqual({ success: true, compilerVersion: COMPILER, abi: null, sourceCode: null })
+    await expect(triggerSourcifyVerification(ETH_USDT, chain)).resolves.toEqual({ success: true, compilerVersion: COMPILER, abi: null, sourceCode: null, contractName: null })
     expect(get.mock.calls[0][0]).toContain(`/v2/contract/${chain.chainId}/`)
   })
 

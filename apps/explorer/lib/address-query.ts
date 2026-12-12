@@ -82,12 +82,12 @@ export function selectInTimeOrder(
   db: Db,
   table: typeof schema.transactions | typeof schema.tokenTransfers,
   conditions: SQL[],
-  page: { order: string; limit: number; offset: number },
+  page: { order: string; limit: number; offset: number; tieBreak?: AnyColumn },
 ) {
   const dir = page.order === 'asc' ? asc : desc
   return db.select().from(table)
     .where(and(...conditions))
-    .orderBy(dir(table.timestamp), dir(table.blockNumber))
+    .orderBy(dir(table.timestamp), dir(table.blockNumber), ...(page.tieBreak ? [dir(page.tieBreak)] : []))
     .limit(page.limit)
     .offset(page.offset)
 }
