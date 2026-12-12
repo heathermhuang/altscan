@@ -59,6 +59,7 @@ export async function POST(request: Request) {
           // Without these the page's Code and Read views stayed empty after a successful verification.
           abi: result.abi ?? null,
           sourceCode: result.sourceCode ?? null,
+          contractName: result.contractName ?? null,
           verifiedAt: new Date(),
         })
         .onConflictDoUpdate({
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
             compilerVersion: result.compilerVersion ?? null,
             abi: result.abi ?? null,
             sourceCode: result.sourceCode ?? null,
+            contractName: result.contractName ?? null,
             verifiedAt: new Date(),
           },
         })

@@ -161,7 +161,8 @@ export async function ensureSchema(): Promise<void> {
       compiler_version VARCHAR(50),
       verified_at      TIMESTAMPTZ,
       verify_source    verify_source,
-      license          VARCHAR(100)
+      license          VARCHAR(100),
+      contract_name    TEXT
     )
   `))
 
@@ -539,6 +540,9 @@ export async function ensureSchema(): Promise<void> {
   // Whether a cached history row's transaction reverted. Nullable with no default, so adding it rewrites nothing:
   // the rows cached before it read NULL (unknown). The explorer reads it without depending on it existing.
   await addColumnIfMissing('backfill_address_txs', 'failed', 'BOOLEAN')
+  // A verified contract's name, for GET /api's getsourcecode. Nullable with no default: rows verified
+  // before it read NULL, and the explorer leaves the field out for them rather than invent one.
+  await addColumnIfMissing('contracts', 'contract_name', 'TEXT')
   // Where gap RECORDING began — the bound on /api/health's `ok`. Left NULL here
   // ON PURPOSE, which reports `unverified` until an operator sets it.
   //

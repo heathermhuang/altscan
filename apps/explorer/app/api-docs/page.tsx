@@ -388,11 +388,11 @@ const endpoints: Endpoint[] = [
     params: [
       { name: 'module', type: 'string', required: true, description: `One of: ${Object.keys(ETHERSCAN_ACTIONS).join(', ')}` },
       { name: 'action', type: 'string', required: true, description: 'An action of that module, e.g. txlist' },
-      { name: 'address', type: 'string', required: false, description: 'account and contract actions, eth_getCode, eth_getTransactionCount: the address (0x-prefixed)' },
+      { name: 'address', type: 'string', required: false, description: 'account and contract actions, eth_getCode, eth_getTransactionCount: the address (0x-prefixed). tokentx takes address, contractaddress or both' },
       { name: 'startblock, endblock', type: 'number', required: false, description: 'txlist, tokentx: block range (default: every indexed block)' },
       { name: 'page, offset', type: 'number', required: false, description: `txlist, tokentx: 1-based page and rows per page (default: 1 and ${ETHERSCAN_MAX_OFFSET}; an offset above ${ETHERSCAN_MAX_OFFSET}, or a page that ends past row ${ETHERSCAN_MAX_WINDOW}, is refused)` },
       { name: 'sort', type: 'string', required: false, description: 'txlist, tokentx: "asc" (default) or "desc"' },
-      { name: 'contractaddress', type: 'string', required: false, description: 'tokentx: only this token' },
+      { name: 'contractaddress', type: 'string', required: false, description: 'tokentx: only this token; without address, every indexed transfer of it' },
       { name: 'txhash', type: 'string', required: false, description: 'gettxreceiptstatus, eth_getTransactionByHash, eth_getTransactionReceipt' },
       { name: 'tag, boolean, to, data', type: 'string', required: false, description: 'proxy actions, as Etherscan takes them (tag defaults to latest; boolean must be false)' },
       { name: 'chainid', type: 'number', required: false, description: 'Optional; must be this chain\u2019s id when sent' },

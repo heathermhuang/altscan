@@ -64,10 +64,10 @@ describe('POST /api/v1/verify saves the ABI and source Sourcify returns', () => 
   // Without them the address page's Code and Read views stayed empty after a successful verification.
   it('in the insert and in the update of a contract verified before', async () => {
     const abi = [{ type: 'function', name: 'transfer' }]
-    h.get.mockResolvedValue({ status: 200, data: { match: 'match', abi, sources: { 'T.sol': { content: 'contract T {}' } }, compilation: { compilerVersion: SOURCIFY_VERSION } } })
+    h.get.mockResolvedValue({ status: 200, data: { match: 'match', abi, sources: { 'T.sol': { content: 'contract T {}' } }, compilation: { compilerVersion: SOURCIFY_VERSION, fullyQualifiedName: 'T.sol:T' } } })
     expect((await post({ address: ADDRESS })).status).toBe(200)
-    expect(h.inserted[0]).toMatchObject({ abi, sourceCode: 'contract T {}' })
-    expect(h.updated[0]).toMatchObject({ abi, sourceCode: 'contract T {}' })
+    expect(h.inserted[0]).toMatchObject({ abi, sourceCode: 'contract T {}', contractName: 'T' })
+    expect(h.updated[0]).toMatchObject({ abi, sourceCode: 'contract T {}', contractName: 'T' })
   })
 })
 

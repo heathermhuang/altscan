@@ -178,6 +178,8 @@ export const contracts = pgTable('contracts', {
   verifiedAt:     timestamp('verified_at', { withTimezone: true }),
   verifySource:   verifySourceEnum('verify_source'),
   license:        varchar('license', { length: 100 }),
+  // The verified contract's name, from Sourcify's fullyQualifiedName. NULL for rows verified before it was stored.
+  contractName:   text('contract_name'),
 })
 
 export const dexTrades = pgTable('dex_trades', {
