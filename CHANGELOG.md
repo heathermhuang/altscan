@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.3.0] - 2026-12-12
+
+An Etherscan-compatible API. `GET /api` on both explorers answers the most-used Etherscan calls with the same parameters and response shape, so tools built for Etherscan can point at BNBScan or EthScan instead (#400, #403).
+
+### Added
+- **Etherscan API: contract names and token-wide transfer lists.** `getsourcecode` now returns `ContractName`, and `tokentx` accepts `contractaddress` without `address` to list a token's transfers, as Etherscan does (#403).
+- **Etherscan-compatible API.** `GET /api?module=…&action=…` answers a subset of Etherscan's API on both explorers, with its parameter names and response envelope, so a tool written for Etherscan can point here: balances, transaction and token-transfer lists, verified ABIs and source, receipt status, and eight `proxy` node calls. Lists cover the indexed window and say where it starts (#400).
+
 ## [0.5.2.0] - 2026-12-10
 
 A small follow-up to the live pages: the homepage tape's arrival counter reads correctly for a single block (#397).
@@ -331,7 +339,8 @@ The first release. BNBScan and EthScan go live on one shared codebase, with bloc
 - Unified indexer: one chain-configurable worker for BNB Chain and Ethereum
 - Render hosting: web service + 2 indexer workers + PostgreSQL + Redis
 
-[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.2.0...HEAD
+[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.3.0...HEAD
+[0.5.3.0]: https://github.com/heathermhuang/altscan/compare/v0.5.2.0...v0.5.3.0
 [0.5.2.0]: https://github.com/heathermhuang/altscan/compare/v0.5.1.0...v0.5.2.0
 [0.5.1.0]: https://github.com/heathermhuang/altscan/compare/v0.5.0.0...v0.5.1.0
 [0.5.0.0]: https://github.com/heathermhuang/altscan/compare/v0.4.0.0...v0.5.0.0
