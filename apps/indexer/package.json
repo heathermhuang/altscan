@@ -15,7 +15,7 @@
     "@altscan/chain-config": "workspace:*",
     "@altscan/db": "workspace:*",
     "@altscan/providers": "workspace:*",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "dotenv": "^16.4.0",
     "drizzle-orm": "^0.45.4",
     "ethers": "^6.17.0"
