@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.4.0] - 2026-12-15
+
+A maintenance release: patched dependencies and routine updates, with no change to how the explorers or the API behave (#401, #405).
+
+### Security
+- Patched three advisories in `css-what`, the CSS selector parser the altscan.io build uses to optimize SVGs, by moving it to 8.1.0. It runs only while altscan.io and the admin console are built, so the explorers and the deployed sites never ran it (#405).
+- Routine minor and patch updates to Astro, Wrangler, Turborepo, axios, Hono and the site fonts (#401).
+
 ## [0.5.3.0] - 2026-12-12
 
 An Etherscan-compatible API. `GET /api` on both explorers answers the most-used Etherscan calls with the same parameters and response shape, so tools built for Etherscan can point at BNBScan or EthScan instead (#400, #403).
@@ -339,7 +347,8 @@ The first release. BNBScan and EthScan go live on one shared codebase, with bloc
 - Unified indexer: one chain-configurable worker for BNB Chain and Ethereum
 - Render hosting: web service + 2 indexer workers + PostgreSQL + Redis
 
-[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.3.0...HEAD
+[Unreleased]: https://github.com/heathermhuang/altscan/compare/v0.5.4.0...HEAD
+[0.5.4.0]: https://github.com/heathermhuang/altscan/compare/v0.5.3.0...v0.5.4.0
 [0.5.3.0]: https://github.com/heathermhuang/altscan/compare/v0.5.2.0...v0.5.3.0
 [0.5.2.0]: https://github.com/heathermhuang/altscan/compare/v0.5.1.0...v0.5.2.0
 [0.5.1.0]: https://github.com/heathermhuang/altscan/compare/v0.5.0.0...v0.5.1.0
