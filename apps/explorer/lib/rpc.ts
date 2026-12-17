@@ -16,11 +16,12 @@ import { chainConfig } from './chain'
 import { getSetting } from './settings'
 import { resolveRpc } from './settings-defaults'
 
-/** Drops a `chainId` of "" so ethers reads it as absent. */
-function dropEmptyChainId(tx: unknown): void {
-  if (tx && typeof tx === 'object' && (tx as { chainId?: unknown }).chainId === '') {
-    delete (tx as { chainId?: unknown }).chainId
-  }
+/** Drops a `chainId` of "" and turns a `to` of "" into null, as other nodes send them. */
+function normalizeEmptyFields(tx: unknown): void {
+  if (!tx || typeof tx !== 'object') return
+  const t = tx as { chainId?: unknown; to?: unknown }
+  if (t.chainId === '') delete t.chainId
+  if (t.to === '') t.to = null
 }
 
 /**
@@ -28,15 +29,16 @@ function dropEmptyChainId(tx: unknown): void {
  * (v = 27/28), where other nodes leave the field out. ethers throws BAD_DATA on it
  * while parsing, after the endpoint has answered, so FailoverProvider never tries
  * the next one: every such transaction and block page errored (2026-12-12 to -17).
+ * It sends `to: ""` on a contract creation too, where other nodes send null.
  */
 class WebJsonRpcProvider extends JsonRpcProvider {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the ethers signature
   async _perform(req: PerformActionRequest): Promise<any> {
     const result: unknown = await super._perform(req)
-    if (req.method === 'getTransaction') dropEmptyChainId(result)
+    if (req.method === 'getTransaction') normalizeEmptyFields(result)
     if (req.method === 'getBlock' && req.includeTransactions) {
       const txs = (result as { transactions?: unknown } | null)?.transactions
-      if (Array.isArray(txs)) txs.forEach(dropEmptyChainId)
+      if (Array.isArray(txs)) txs.forEach(normalizeEmptyFields)
     }
     return result
   }

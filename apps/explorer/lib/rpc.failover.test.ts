@@ -212,3 +212,31 @@ describe('a node that sends an empty chainId on a legacy transaction', () => {
     expect(next.requests).toEqual([])
   })
 })
+
+// A contract creation as bsc-mainnet.public.blastapi.io returns it: `to: ""` where
+// other nodes send null. ethers rejects "" as an address, the same way (input trimmed).
+const CREATION_TX = {
+  blockHash: '0xc16e748f0f73d12e69f5b2a27701f26dcfa7ebb44f974e4cb1b05b48edf50ba8', blockNumber: '0x8280ae4',
+  from: '0x6f9c13818197a32431c2fef770a3195856838e29', gas: '0x5a5d3c', gasPrice: '0x2faf080',
+  maxFeePerGas: '0x2faf080', maxPriorityFeePerGas: '0x2faf080',
+  hash: '0xaa166e365bea283fbc0af19c38f9645630a541112037e41107897c6ae77a0bdb', input: '0x60e06040',
+  nonce: '0x0', to: '', transactionIndex: '0x5', value: '0xde0b6b3a7640000', type: '0x2', accessList: [],
+  chainId: '0x38', yParity: '0x1', v: '0x1',
+  r: '0xb4cf4c0f6dd45ab91245ba2ffbcfc954a7c910b28f3912aade3548033ca2d629',
+  s: '0x1dabcae9fa24440766f09a90c91964adde04dfaa620cece64e9fced3f7f58d9f',
+}
+
+describe('a node that sends an empty `to` on a contract creation', () => {
+  it('reads the transaction with no recipient', async () => {
+    useEndpoints(await endpoint('ok', CREATION_TX as never))
+    const tx = await (await getWebProvider()).getTransaction(CREATION_TX.hash)
+    expect(tx?.hash).toBe(CREATION_TX.hash)
+    expect(tx?.to).toBeNull()
+  })
+
+  it('reads a block that contains one', async () => {
+    useEndpoints(await endpoint('ok', { ...LEGACY_BLOCK, hash: CREATION_TX.blockHash, number: CREATION_TX.blockNumber, transactions: [CREATION_TX] } as never))
+    const block = await (await getWebProvider()).getBlock(CREATION_TX.blockNumber, true)
+    expect(block?.prefetchedTransactions.map((t) => t.to)).toEqual([null])
+  })
+})
