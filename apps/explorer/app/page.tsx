@@ -16,8 +16,9 @@ import { AutoRefresh } from '@/components/ui/AutoRefresh'
 import { chainConfig } from '@/lib/chain'
 import { brandBy, maintainedBy, site } from '@/lib/site-identity'
 import { AdReserve } from '@/components/ads/AdReserve'
-import { swallow, swallowed } from '@/lib/observability'
-import { fetchNativeQuote, type NativeQuote } from '@/lib/native-price'
+import { swallowed } from '@/lib/observability'
+import { fetchNativeQuote } from '@/lib/native-price'
+import { getCirculatingSupply } from '@/lib/native-supply'
 import { encodeTape, gasPct, LATEST_BLOCKS, TAPE_LATEST, type TapeTuple } from '@/lib/tape'
 
 // Shared ISR cache: one server render per 30s, served to all users from cache in between.
@@ -84,90 +85,6 @@ async function fetchTxCount24h(latestBlock: { timestamp: Date } | undefined): Pr
   }
 }
 
-/** Fetch market cap and 24h change for the native currency from the free price
- * APIs, tried in order. Returns null only if ALL sources fail/rate-limit. */
-async function fetchMarketCapFresh(): Promise<{ value: number; change24h: number } | null> {
-  const ccSymbol = chainConfig.market.cryptoCompareSymbol
-
-  // Try CryptoCompare (has MKTCAP + CHANGEPCT24HOUR in RAW data)
-  try {
-    const res = await fetch(
-      `https://min-api.cryptocompare.com/data/pricemultifull?fsyms=${ccSymbol}&tsyms=USD`,
-      { next: { revalidate: 60 }, signal: AbortSignal.timeout(5000) }
-    )
-    if (res.ok) {
-      const data = await res.json()
-      const raw = data?.RAW?.[ccSymbol]?.USD
-      if (raw?.MKTCAP > 0) return { value: raw.MKTCAP, change24h: raw.CHANGEPCT24HOUR ?? 0 }
-    }
-  } catch { /* try next */ }
-
-  // Try CoinGecko
-  try {
-    const res = await fetch(
-      `https://api.coingecko.com/api/v3/simple/price?ids=${chainConfig.coingeckoId}&vs_currencies=usd&include_market_cap=true&include_24hr_change=true`,
-      { next: { revalidate: 60 }, signal: AbortSignal.timeout(5000) }
-    )
-    if (res.ok) {
-      const data = await res.json()
-      const coin = data[chainConfig.coingeckoId]
-      if (coin?.usd_market_cap > 0) return { value: coin.usd_market_cap, change24h: coin.usd_24h_change ?? 0 }
-    }
-  } catch { /* try next */ }
-
-  // Try CoinCap
-  const coincapId = chainConfig.market.coincapId
-  try {
-    const res = await fetch(
-      `https://api.coincap.io/v2/assets/${coincapId}`,
-      { next: { revalidate: 60 }, signal: AbortSignal.timeout(5000) }
-    )
-    if (res.ok) {
-      const data = await res.json()
-      const mktcap = parseFloat(data?.data?.marketCapUsd)
-      const change = parseFloat(data?.data?.changePercent24Hr)
-      if (mktcap > 0) return { value: mktcap, change24h: change || 0 }
-    }
-  } catch (e) { swallow('home/supply-all-failed', e) }
-
-  return null
-}
-
-// Circulating supply for the native coin, refined in-process from any successful
-// market-cap API response (impliedSupply = reportedCap / price) so it auto-tracks BNB's
-// quarterly burns, and seeded from the chain-config constant until/if one succeeds. The
-// three free cap APIs above fail persistently from Render's datacenter IPs, but the
-// Binance PRICE (fetchNativeQuote) is reliable — so deriving cap = price × supply makes
-// the homepage's flagship stat as dependable as the price (it only blanks if Binance
-// itself is down, vs. the old "—" whenever the cap APIs hiccuped). Only a FRESH cap value
-// refines supply: a stale cap ÷ the current price would distort it. In-memory + per
-// process; a restart reseeds from the constant, then re-refines on the next good fetch.
-let refinedSupply: number | null = null
-
-/** Market cap = reliable native price × circulating supply. `capRaw` is a best-effort
- *  fresh market-cap fetch, used ONLY to refine the supply estimate — never for the value. */
-function deriveMarketCap(
-  price: NativeQuote | null,
-  capRaw: { value: number; change24h: number } | null,
-): { value: number; change24h: number | null; supply: number } | null {
-  if (!price || price.price <= 0) return null
-  if (capRaw && capRaw.value > 0) {
-    // Refine supply from a fresh cap, but reject outliers so one bad/stale/wrong-unit
-    // provider response can't poison the process-wide estimate (a stale Next Data Cache
-    // replay or a value off by orders of magnitude). A real circulating supply sits near
-    // the seed — it only drifts with slow burns — so accept only within [0.5×, 2×].
-    const implied = capRaw.value / price.price
-    const seed = chainConfig.nativeCirculatingSupply
-    if (Number.isFinite(implied) && implied >= seed * 0.5 && implied <= seed * 2) {
-      refinedSupply = implied
-    }
-  }
-  const supply = refinedSupply ?? chainConfig.nativeCirculatingSupply
-  if (!(supply > 0)) return null
-  // Supply is ~constant over 24h, so the cap's 24h change tracks the price's.
-  return { value: price.price * supply, change24h: price.change24h, supply }
-}
-
 export default async function HomePage() {
   let latestBlocks: typeof schema.blocks.$inferSelect[] = []
   let latestTxs: typeof schema.transactions.$inferSelect[] = []
@@ -177,16 +94,18 @@ export default async function HomePage() {
     return Promise.race([p, new Promise<T>(r => setTimeout(() => r(fallback), 15_000))])
   }
 
-  const [blocksResult, txsResult, nativePrice, capRaw] = await Promise.all([
+  const [blocksResult, txsResult, nativePrice, supply] = await Promise.all([
     dbTimeout(db.select().from(schema.blocks).orderBy(desc(schema.blocks.number)).limit(TAPE_LATEST).catch(swallowed('home/blocks', [])), []),
     dbTimeout(db.select().from(schema.transactions).orderBy(desc(schema.transactions.timestamp)).limit(7).catch(swallowed('home/txs', [])), []),
     fetchNativeQuote(60), // the page's own cache window (see `revalidate`), not the lib's five minutes
-    fetchMarketCapFresh(), // best-effort, only to refine the circulating-supply estimate
+    getCirculatingSupply(),
   ])
 
-  // Derive cap from the reliable Binance price × supply (the cap APIs fail from Render);
-  // capRaw only nudges the supply estimate. Stays populated whenever the price does.
-  const marketCap = deriveMarketCap(nativePrice, capRaw)
+  // Cap = the reliable Binance price × supply, so it shows whenever the price does.
+  // Supply is ~constant over 24h, so the cap's 24h change tracks the price's.
+  const marketCap = nativePrice && nativePrice.price > 0
+    ? { value: nativePrice.price * supply, change24h: nativePrice.change24h, supply }
+    : null
 
   latestBlocks = blocksResult
   latestTxs = txsResult
