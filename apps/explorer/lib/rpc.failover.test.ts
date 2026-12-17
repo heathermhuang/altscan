@@ -168,3 +168,47 @@ describe('getWebProvider against real endpoints', () => {
     expect(a.requests).toEqual(['eth_getBalance', 'eth_getBalance', 'eth_getBalance'])
   })
 })
+
+// A pre-EIP-155 BNB transaction (v=0x1c, no chain id) as bsc-mainnet.public.blastapi.io
+// returns it: `chainId: ""` where every other node omits the field. ethers throws
+// BAD_DATA parsing it, AFTER the endpoint answered, so nothing fails over and the tx
+// and block pages for every such transaction errored (2026-12-12 to 2026-12-17).
+const LEGACY_TX = {
+  accessList: null, chainId: '', type: '0x0', nonce: '0x31f', gasPrice: '0x0', gas: '0x217c5',
+  to: '0x6c2b66744678deb039a9281ff99f9155a40d90ac', value: '0x0', input: '0xb5133f09',
+  r: '0xd2e04ae1a64ced19f4c5781e2666074d75d65d9d02a71a7e2bbf24319e0e2f6e',
+  s: '0x470d0a5f7ba6fbe081ccba4031afcbfc84db7001b6f302924e84ac8acf7ec75e',
+  v: '0x1c',
+  hash: '0xf56303f56c7758501d69a91f3e0cd6391c9d6a88ed50fa57ac2cf9054769e983',
+  blockHash: '0x5418d44a12ac73deca09829694740c7017923b3566f6011233f860005f913136',
+  blockNumber: '0x82925d2', transactionIndex: '0x8',
+  from: '0xbc9a73161da5c7036051ffc73f6d3148e18f9cd9',
+}
+const LEGACY_BLOCK = {
+  baseFeePerGas: '0x0', difficulty: '0x2', extraData: '0x', gasLimit: '0x4c4b400', gasUsed: '0x11d29c8',
+  hash: LEGACY_TX.blockHash, logsBloom: '0x', miner: '0x7e1fdf03eb3ac35bf0256694d7fbe6b6d7b3e0c8',
+  mixHash: '0x0000000000000000000000000000000000000000000000000000000000000320',
+  nonce: '0x0000000000000000', number: LEGACY_TX.blockNumber,
+  parentHash: '0xc777b7167df26baffa1b4d3eecf7c10c1dff746c9fabbaf78b434467311a4ecc',
+  receiptsRoot: '0x021af381e304a72fa58353d7281589691a0207e5df1fc313ba3252c9fdc94483',
+  sha3Uncles: '0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347',
+  stateRoot: '0x2807277d6f06d44a2194f4e1a9485d050300a96b542a025bf6634227f232f8d9',
+  timestamp: '0x6b0f7bb1', transactions: [LEGACY_TX], uncles: [],
+}
+
+describe('a node that sends an empty chainId on a legacy transaction', () => {
+  it('reads the transaction as having no chain id', async () => {
+    useEndpoints(await endpoint('ok', LEGACY_TX as never))
+    const tx = await (await getWebProvider()).getTransaction(LEGACY_TX.hash)
+    expect(tx?.hash).toBe(LEGACY_TX.hash)
+    expect(tx?.from.toLowerCase()).toBe(LEGACY_TX.from)
+  })
+
+  it('reads a block with full transactions, from that node and without asking the next', async () => {
+    const next = await endpoint('ok', '0x1')
+    useEndpoints(await endpoint('ok', LEGACY_BLOCK as never), next)
+    const block = await (await getWebProvider()).getBlock(LEGACY_TX.blockNumber, true)
+    expect(block?.prefetchedTransactions.map((t) => t.hash)).toEqual([LEGACY_TX.hash])
+    expect(next.requests).toEqual([])
+  })
+})
