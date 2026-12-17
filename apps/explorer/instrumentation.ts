@@ -61,6 +61,24 @@ export function register() {
       }
     }, CHECK_INTERVAL_MS)
 
+    // Normal in-flight is ~3–5 (bnbscan-web, 2026-12-16/17); the 12-14 flood ran 55 → 140 to a crash.
+    const MAX_IN_FLIGHT = 32
+    // Repeats the guard above as an `if` webpack can resolve at build time, so the Edge
+    // bundle never tries to resolve node:http (the early return does not stop that).
+    if (process.env.NEXT_RUNTIME === 'nodejs') {
+      import('node:http').then(({ default: http }) =>
+        import('./lib/load-shed').then(({ installLoadShed }) => {
+          const shed = installLoadShed(http.Server.prototype, MAX_IN_FLIGHT)
+          setInterval(() => {
+            const refused = shed.takeRefused()
+            if (refused > 0) console.warn(`[shed] refused ${refused} requests in 60s (cap ${MAX_IN_FLIGHT}, in flight ${shed.inFlight()})`)
+          }, 60_000).unref()
+        }),
+      ).catch((err) => {
+        console.error(`[shed] load shedding NOT installed: ${err instanceof Error ? err.message : err}`)
+      })
+    }
+
     // Next never evicts its per-path ISR cache-control map; crawlers grow it by
     // thousands of paths an hour. See lib/isr-cache-controls-cap.ts.
     const ISR_CACHE_CONTROLS_MAX = 10_000 // ~3.3 MB; the page LRU holds far fewer
