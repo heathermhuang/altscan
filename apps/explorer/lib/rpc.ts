@@ -16,6 +16,32 @@ import { chainConfig } from './chain'
 import { getSetting } from './settings'
 import { resolveRpc } from './settings-defaults'
 
+/** Drops a `chainId` of "" so ethers reads it as absent. */
+function dropEmptyChainId(tx: unknown): void {
+  if (tx && typeof tx === 'object' && (tx as { chainId?: unknown }).chainId === '') {
+    delete (tx as { chainId?: unknown }).chainId
+  }
+}
+
+/**
+ * bsc-mainnet.public.blastapi.io sends `chainId: ""` on a pre-EIP-155 transaction
+ * (v = 27/28), where other nodes leave the field out. ethers throws BAD_DATA on it
+ * while parsing, after the endpoint has answered, so FailoverProvider never tries
+ * the next one: every such transaction and block page errored (2026-12-12 to -17).
+ */
+class WebJsonRpcProvider extends JsonRpcProvider {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the ethers signature
+  async _perform(req: PerformActionRequest): Promise<any> {
+    const result: unknown = await super._perform(req)
+    if (req.method === 'getTransaction') dropEmptyChainId(result)
+    if (req.method === 'getBlock' && req.includeTransactions) {
+      const txs = (result as { transactions?: unknown } | null)?.transactions
+      if (Array.isArray(txs)) txs.forEach(dropEmptyChainId)
+    }
+    return result
+  }
+}
+
 /**
  * Tries each endpoint in order and returns the first answer; if every endpoint
  * fails, throws the first one's error. A null result is an answer, not a failure.
@@ -106,7 +132,7 @@ function buildProvider({ urls, timeoutMs }: { urls: string[]; timeoutMs: number 
     // batch over 3 with a 500 for the whole batch, which failed chain-tip on
     // most ETH tx pages and, via the fallback's catch, rendered real txs as
     // "not found". Every endpoint accepts single requests.
-    return new JsonRpcProvider(req, network, { staticNetwork: network, batchMaxCount: 1 })
+    return new WebJsonRpcProvider(req, network, { staticNetwork: network, batchMaxCount: 1 })
   })
 
   // One endpoint stays a plain JsonRpcProvider — the shape both chains run in
