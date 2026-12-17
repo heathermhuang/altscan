@@ -266,7 +266,7 @@ export const BSC: ChainConfig = {
   blockTime: 0.45, // measured 2026-10-05: ~133 blocks/min over 1k-1M-block windows
   reorgDepth: 15,
   coingeckoId: 'binancecoin',
-  nativeCirculatingSupply: 134_500_000, // ~implied from live cap/price; self-refines at runtime
+  nativeCirculatingSupply: 131_300_000, // CoinGecko cap ÷ price, 2026-12-17; self-refines at runtime
   rpcEnvVar: 'BNB_RPC_URL',
   dbEnvVar: 'DATABASE_URL',
   defaultRpcUrl: 'https://bsc-dataseed1.binance.org/',
@@ -358,7 +358,7 @@ export const ETH: ChainConfig = {
   blockTime: 12,
   reorgDepth: 3,
   coingeckoId: 'ethereum',
-  nativeCirculatingSupply: 120_700_000, // ~ETH circulating; self-refines at runtime
+  nativeCirculatingSupply: 122_200_000, // CoinGecko cap ÷ price, 2026-12-17; self-refines at runtime
   rpcEnvVar: 'ETH_RPC_URL',
   dbEnvVar: 'ETH_DATABASE_URL',
   // eth.llamarpc.com returned HTTP 521 on every request (verified 2026-09-03,
