@@ -34,6 +34,25 @@ async function rpc(request: PerformActionRequest): Promise<unknown> {
   }
 }
 
+/**
+ * txlist / tokentx reads in flight, per process. A deep page (page x offset up to 10,000) reads
+ * 10,000 rows from each side of the address and takes ~1.4 s cold on ETH. On 2026-12-16 one client
+ * kept ~7 of them running, which pushed every read past the 15 s statement timeout. Past the cap a
+ * read is refused at once (the handler answers 503 with Retry-After), so the admitted ones finish.
+ */
+const MAX_LIST_READS = 4
+let listReads = 0
+
+async function listRead<T>(read: () => Promise<T>): Promise<T> {
+  if (listReads >= MAX_LIST_READS) throw new Error('etherscan api: list reads at capacity')
+  listReads++
+  try {
+    return await read()
+  } finally {
+    listReads--
+  }
+}
+
 async function blockHashes(numbers: number[]): Promise<Map<number, string>> {
   const unique = [...new Set(numbers)]
   if (unique.length === 0) return new Map()
@@ -46,7 +65,7 @@ export const etherscanDeps: EtherscanDeps = {
   chainId: chainConfig.chainId,
   rpc,
 
-  async txs(address, range, page) {
+  txs: (address, range, page) => listRead(async () => {
     const [conditions, cutoff] = await Promise.all([rangeConditions(schema.transactions, range, true), getRetentionCutoff()])
     // Start at the retention floor, as POST /api/v1/query does: an oldest-first walk (this
     // endpoint's default order) otherwise steps over every row a prune has deleted but not vacuumed.
@@ -55,9 +74,9 @@ export const etherscanDeps: EtherscanDeps = {
       (typeof schema.transactions.$inferSelect)[]
     const hashes = await blockHashes(rows.map((r) => r.blockNumber))
     return rows.map((r) => ({ ...r, blockHash: hashes.get(r.blockNumber) ?? null }))
-  },
+  }),
 
-  async transfers(address, token, range, page) {
+  transfers: (address, token, range, page) => listRead(async () => {
     const [conditions, cutoff] = await Promise.all([rangeConditions(schema.tokenTransfers, range, true), getRetentionCutoff()])
     // The floor txs() starts at: retention keeps the whole partition the cutoff falls in, so rows below it linger.
     if (cutoff) conditions.push(gte(schema.tokenTransfers.blockNumber, cutoff.block), gte(schema.tokenTransfers.timestamp, cutoff.floor))
@@ -99,7 +118,7 @@ export const etherscanDeps: EtherscanDeps = {
         tx: txByHash.get(r.txHash) ?? null,
       }
     })
-  },
+  }),
 
   async contract(address) {
     const [row] = await db
