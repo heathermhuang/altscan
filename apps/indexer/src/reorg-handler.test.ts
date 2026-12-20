@@ -247,3 +247,35 @@ describe('detectReorgPinned with no agreement within K', () => {
     expect(res).toEqual({ isReorg: true, forkPoint: L - K })
   })
 })
+
+describe('hash comparison ignores hex letter case', () => {
+  const K = 15
+  const L = 200
+  const hash = (n: number) => '0x' + 'cc' + n.toString(16).padStart(62, '0')
+  const up = (h: string) => '0x' + h.slice(2).toUpperCase()
+  const stored = (lo: number, hi: number) => new Map(Array.from({ length: hi - lo + 1 }, (_, i) => [lo + i, hash(lo + i)]))
+  type View = (n: number) => { hash: string; parentHash: string } | null
+  const lower: View = n => ({ hash: hash(n), parentHash: hash(n - 1) })
+  const upper: View = n => ({ hash: up(hash(n)), parentHash: up(hash(n - 1)) })
+  const depsOver = (s: Map<number, string>) => (view: View): ReorgDeps => ({
+    storedHash: async n => s.get(n) ?? null,
+    rpcBlock: async n => view(n),
+  })
+
+  it('an endpoint that upper-cases hex digits is not a reorg', async () => {
+    expect(await detectReorgPinned([upper], 0, depsOver(stored(1, L)), L, K, 5_000)).toEqual({ isReorg: false })
+  })
+
+  it('blocks stored upper-cased (round-robin with such an endpoint) are not a reorg either', async () => {
+    const s = stored(1, L)
+    for (const [n, v] of s) if (n % 2 === 0) s.set(n, up(v))
+    expect(await detectReorgPinned([lower, upper], 0, depsOver(s), L, K, 5_000)).toEqual({ isReorg: false })
+    expect(await detectReorgPinned([upper, lower], 0, depsOver(s), L - 1, K, 5_000)).toEqual({ isReorg: false })
+  })
+
+  it('a real hash mismatch is still a reorg', async () => {
+    const s = stored(1, L)
+    s.set(L, '0x' + 'dd' + L.toString(16).padStart(62, '0'))
+    expect(await detectReorgPinned([upper], 0, depsOver(s), L, K, 5_000)).toEqual({ isReorg: true, forkPoint: L - 1 })
+  })
+})

@@ -58,6 +58,9 @@ export type ReorgDeps = {
   rpcBlock(n: number): Promise<{ hash: string; parentHash: string } | null>
 }
 
+/** Hex hashes compare case-insensitively: some endpoints return upper-case digits. */
+const sameHash = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
 type ReorgCheck = { isReorg: false } | { isReorg: true; forkPoint: number }
 
 /**
@@ -72,10 +75,10 @@ export async function detectReorg(deps: ReorgDeps, lastIndexed: number, maxDepth
 
   const next = await deps.rpcBlock(lastIndexed + 1)
   if (next) {
-    if (next.parentHash === stored) return { isReorg: false }
+    if (sameHash(next.parentHash, stored)) return { isReorg: false }
   } else {
     const tip = await deps.rpcBlock(lastIndexed)
-    if (!tip || tip.hash === stored) return { isReorg: false }
+    if (!tip || sameHash(tip.hash, stored)) return { isReorg: false }
   }
 
   console.warn(`[reorg-handler] reorg suspected at block ${lastIndexed} (${next ? 'boundary' : 'tip'} mode) — walking back ≤ ${maxDepth} blocks for the fork point`)
@@ -109,7 +112,7 @@ async function findForkPoint(deps: ReorgDeps, startFrom: number, maxDepth: numbe
     if (!stored) continue
     const rpc = await deps.rpcBlock(n)
     if (!rpc?.hash) continue
-    if (rpc.hash === stored) return n
+    if (sameHash(rpc.hash, stored)) return n
   }
   throw new UnresolvedForkError(startFrom, floor, maxDepth)
 }
