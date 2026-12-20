@@ -80,8 +80,16 @@ export async function POST(
       return NextResponse.json({ error: 'Only view and pure functions can be called' }, { status: 400 })
     }
 
+    // Exactly the ABI inputs: ethers takes one extra element as an overrides object, which
+    // would let the caller set enableCcipRead (the server fetches a URL the contract names),
+    // blockTag or gasLimit.
+    if (args.length !== fnFragment.inputs.length) {
+      return NextResponse.json({ error: `${functionName} takes ${fnFragment.inputs.length} args` }, { status: 400 })
+    }
+
     const ethersContract = new Contract(address, iface, await getWebProvider())
-    const result = await ethersContract[functionName](...args)
+    // By fragment, not by name: a name like queryFilter is also a Contract member.
+    const result = await ethersContract.getFunction(fnFragment).staticCall(...args)
     // Serialize result (handle bigints)
     const serialized = JSON.parse(JSON.stringify(result, (_, v) =>
       typeof v === 'bigint' ? v.toString() : v
