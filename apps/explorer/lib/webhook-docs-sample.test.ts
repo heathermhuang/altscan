@@ -26,6 +26,8 @@ vi.mock('../../indexer/src/db', async (orig) => {
   return { ...(await orig<typeof import('../../indexer/src/db')>()), getDb: () => db }
 })
 vi.mock('node:dns/promises', () => ({ default: { lookup: async () => [{ address: '93.184.216.34', family: 4 }] } }))
+// Delivery POSTs through webhook-http's pinned socket; route it back through the fetch this test stubs.
+vi.mock('../../indexer/src/webhook-http', async (orig) => ({ ...(await orig<typeof import('../../indexer/src/webhook-http')>()), postPinned: (url: string, init: RequestInit) => fetch(url, init) }))
 
 const page = readFileSync(fileURLToPath(new URL('../app/developer/page.tsx', import.meta.url)), 'utf8')
 
