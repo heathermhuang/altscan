@@ -183,7 +183,12 @@ export async function processWithFailover<P>(
       // effect boundary governs retry SAFETY; it is not evidence about the
       // endpoint either way. (codex P2, round 4.)
       if (wrote) throw markFailoverKind(err, 'aborted-dirty')
-      if (isEndpointFault(err)) health?.recordFailure(provider, 'block')
+      // A database error before the first write (processBlock reads the stored
+      // chain) fails the same on every endpoint. Stop, as readWithFailover does,
+      // and leave it unclassified: counted as exhausted-clean, a database outage
+      // could quarantine a good block.
+      if (!isEndpointFault(err)) throw err
+      health?.recordFailure(provider, 'block')
       onFailover?.(block, provider, err)
     }
   }
