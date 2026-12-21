@@ -9,9 +9,10 @@ import type { JsonRpcProvider } from 'ethers'
  * token_transfers, which would not fit on either database. Value-bearing frames
  * are ~0.87× (ETH) / ~0.23× (BSC).
  *
- * Source: geth-style `debug_traceBlockByNumber` with the built-in `callTracer`.
- * Every provider that traces at all serves this shape (verified on drpc for both
- * chains); Parity-style `trace_block` was NOT available on BSC.
+ * Source: geth-style `debug_traceBlockByHash` with the built-in `callTracer`, which
+ * returns the same shape as `debug_traceBlockByNumber`. That shape was verified on
+ * drpc for both chains by number; the by-hash call was not probed there. Parity-style
+ * `trace_block` was NOT available on BSC.
  */
 
 /** Width of `internal_transactions.trace_address` (VARCHAR(128) in ensure-schema.ts). */
@@ -27,7 +28,7 @@ export type RawTraceFrame = {
   calls?: RawTraceFrame[]
 }
 
-/** One element of the `debug_traceBlockByNumber` result array. */
+/** One element of the `debug_traceBlockByHash` result array. */
 export type RawTraceTx = {
   txHash: string
   result?: RawTraceFrame
@@ -157,9 +158,10 @@ export function prepareInternalTxRows(
  * that lesson comes from. Throwing is the only answer that cannot persist a
  * block that looks complete and is not.
  */
-export async function fetchBlockTraces(provider: JsonRpcProvider, blockNumber: number): Promise<RawTraceTx[]> {
-  const blockHex = '0x' + blockNumber.toString(16)
-  const raw = await provider.send('debug_traceBlockByNumber', [blockHex, { tracer: 'callTracer' }]) as RawTraceTx[] | null
+export async function fetchBlockTraces(provider: JsonRpcProvider, blockNumber: number, blockHash: string): Promise<RawTraceTx[]> {
+  // By hash: by height, a node near the tip can trace a competing block at the same
+  // height, which can hold the same transactions with different call trees.
+  const raw = await provider.send('debug_traceBlockByHash', [blockHash, { tracer: 'callTracer' }]) as RawTraceTx[] | null
   if (raw === null || raw === undefined) {
     throw new Error(`Block ${blockNumber} traces unavailable (null response)`)
   }

@@ -54,6 +54,7 @@ const FIXTURE: RawTraceTx = {
 }
 
 const BLOCK = 25922443
+const BLOCK_HASH = '0x' + 'ab'.repeat(32)
 const TS = new Date('2026-09-07T00:00:00Z')
 
 describe('decodeCallTracerBlock — real mainnet fixture', () => {
@@ -151,11 +152,11 @@ describe('decodeCallTracerBlock — synthetic edge cases', () => {
 })
 
 describe('fetchBlockTraces', () => {
-  it('requests debug_traceBlockByNumber with callTracer for the hex block number', async () => {
+  it('requests debug_traceBlockByHash with callTracer for the block hash', async () => {
     const send = vi.fn().mockResolvedValue([FIXTURE])
     const provider = { send } as unknown as JsonRpcProvider
-    const raw = await fetchBlockTraces(provider, BLOCK)
-    expect(send).toHaveBeenCalledWith('debug_traceBlockByNumber', ['0x18b8b8b', { tracer: 'callTracer' }])
+    const raw = await fetchBlockTraces(provider, BLOCK, BLOCK_HASH)
+    expect(send).toHaveBeenCalledWith('debug_traceBlockByHash', [BLOCK_HASH, { tracer: 'callTracer' }])
     expect(raw).toEqual([FIXTURE])
   })
 
@@ -164,7 +165,7 @@ describe('fetchBlockTraces', () => {
   // an empty-but-complete-looking block and nothing would ever revisit it.
   it('throws on a null response instead of returning an empty block', async () => {
     const provider = { send: vi.fn().mockResolvedValue(null) } as unknown as JsonRpcProvider
-    await expect(fetchBlockTraces(provider, BLOCK)).rejects.toThrow(/traces unavailable/)
+    await expect(fetchBlockTraces(provider, BLOCK, BLOCK_HASH)).rejects.toThrow(/traces unavailable/)
   })
 })
 
