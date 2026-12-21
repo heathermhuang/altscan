@@ -15,7 +15,7 @@ vi.mock('./db', async (orig) => {
   }
   const db = {
     select: () => ({ from: () => ({ where }) }),
-    execute: async () => [{ webhook_id: 1 }], // the delivery claim
+    execute: async () => [{ webhook_id: 1, secret: 'k', secret_enc: null }], // the delivery claim, with the current key
     update: () => ({ set: () => ({ where: async () => [] }) }),
   }
   return { ...(await orig<typeof import('./db')>()), getDb: () => db }

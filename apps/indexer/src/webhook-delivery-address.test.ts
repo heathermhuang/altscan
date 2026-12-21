@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 vi.mock('./db', async (orig) => {
   const db = {
     select: () => ({ from: () => ({ where: async () => [{ id: 1, url: h.url, secret: 'k', secretEnc: null, watchAddress: null, eventTypes: ['tx'] }] }) }),
-    execute: async () => [{ webhook_id: 1 }],
+    execute: async () => [{ webhook_id: 1, secret: 'k', secret_enc: null }],
     update: () => ({ set: () => ({ where: async () => [] }) }),
   }
   return { ...(await orig<typeof import('./db')>()), getDb: () => db }

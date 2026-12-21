@@ -6,7 +6,7 @@
 import { getChainConfig } from '@altscan/chain-config'
 import { getDb, schema, unwrapDbError } from './db'
 import { indexerConfig } from './config-instance'
-import { openSigningKey, parseWebhookSecretKey, sealSigningKey } from './webhook-secret'
+import { openSigningKey, parseWebhookSecretKey, sealSigningKey } from '@altscan/db'
 import { eq, or, and, inArray, isNull, isNotNull, sql } from 'drizzle-orm'
 import crypto from 'crypto'
 import dns from 'node:dns/promises'
@@ -314,15 +314,24 @@ async function notifyBlock(txs: NotifyTx[], blockNumber: number, timestamp: Date
     // is at-MOST-once, not at-least-once — the trade is explicit, since a
     // duplicate side effect at the consumer cannot be undone and a missed one can
     // be re-requested.
-    let claimed = false
+    //
+    // The claim also reads the webhook's key as it stands now. The one read above
+    // can be seconds old by this delivery (each earlier one may wait up to 10 s),
+    // and an owner who rotated in between (POST /api/v1/webhooks/{id}/rotate) has
+    // already switched to the new secret.
+    let current: { secret: string | null; secret_enc: string | null } | undefined
     try {
       const res = await db.execute(sql`
-        INSERT INTO webhook_deliveries (webhook_id, block_hash, block_number)
-        VALUES (${webhook.id}, ${blockHash}, ${blockNumber})
-        ON CONFLICT (webhook_id, block_hash) WHERE block_hash IS NOT NULL DO NOTHING
-        RETURNING webhook_id
+        WITH claim AS (
+          INSERT INTO webhook_deliveries (webhook_id, block_hash, block_number)
+          VALUES (${webhook.id}, ${blockHash}, ${blockNumber})
+          ON CONFLICT (webhook_id, block_hash) WHERE block_hash IS NOT NULL DO NOTHING
+          RETURNING webhook_id
+        )
+        SELECT claim.webhook_id, w.secret, w.secret_enc
+        FROM claim JOIN webhooks w ON w.id = claim.webhook_id
       `)
-      claimed = Array.from(res as Iterable<unknown>).length > 0
+      current = Array.from(res as Iterable<{ secret: string | null; secret_enc: string | null }>)[0]
     } catch (err) {
       // Ledger unreachable. FAIL CLOSED: skip the delivery rather than send
       // unguarded. The guarantee this table exists to provide is at-most-once,
@@ -334,9 +343,11 @@ async function notifyBlock(txs: NotifyTx[], blockNumber: number, timestamp: Date
       console.error(`[webhook-notifier] delivery-ledger claim failed for webhook ${webhook.id} block ${blockNumber} — SKIPPING delivery:`, unwrapDbError(err))
       continue
     }
-    if (!claimed) continue
+    if (!current) continue
+    const currentKey = signingKeyFor({ id: webhook.id, secret: current.secret, secretEnc: current.secret_enc })
+    if (!currentKey) continue
 
-    const ok = await deliverWebhook(webhook.url, signingKey, payload)
+    const ok = await deliverWebhook(webhook.url, currentKey, payload)
     if (ok) {
       succeededIds.add(webhook.id)
     } else {

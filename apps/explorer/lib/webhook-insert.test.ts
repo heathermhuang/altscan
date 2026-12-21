@@ -27,6 +27,16 @@ describe('insertWebhookSql', () => {
     expect(q.params).toEqual([row.ownerAddress, row.url, null, 'tx', 'new_block', row.secret])
   })
 
+  // With WEBHOOK_SECRET_KEY on the explorer (2026-12-20 audit, finding 8): the id is reserved first so the key can be
+  // sealed to it, and the plaintext column is not named at all.
+  it('a sealed row names its reserved id and secret_enc, and never the plaintext secret', () => {
+    const { ownerAddress, url, watchAddress, eventTypes } = row
+    const q = dialect.sqlToQuery(insertWebhookSql({ ownerAddress, url, watchAddress, eventTypes, id: 7, secretEnc: 'v1.iv.tag.ct' }))
+    const cols = q.sql.match(/INSERT INTO webhooks \(([^)]*)\)/)?.[1]
+    expect(cols).toBe('id, owner_address, url, watch_address, event_types, secret_enc')
+    expect(q.params).toEqual([7, row.ownerAddress, row.url, null, 'tx', 'new_block', 'v1.iv.tag.ct'])
+  })
+
   // Why the hand-written statement exists. If this ever stops holding, the query
   // builder could be used again.
   it("drizzle's own insert would name secret_enc", () => {

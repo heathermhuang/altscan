@@ -220,6 +220,10 @@ function verifyWebhook(body, signature, secret) {
 curl "${BASE_URL}/api/v1/webhooks?owner=0xYourAddress" \\
   -H "X-API-Key: bnbs_abc123..."
 
+# Rotate a webhook's secret: returns a new one, and the old one stops verifying
+curl -X POST "${BASE_URL}/api/v1/webhooks/42/rotate?ownerAddress=0xYourAddress" \\
+  -H "X-API-Key: bnbs_abc123..."
+
 # Delete a webhook
 curl -X DELETE "${BASE_URL}/api/v1/webhooks/42?ownerAddress=0xYourAddress" \\
   -H "X-API-Key: bnbs_abc123..."`}</CodeBlock>

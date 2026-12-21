@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { db, schema } from '@/lib/db'
 import { eq, sql } from 'drizzle-orm'
+import { sealSigningKey } from '@altscan/db'
 import { authFailure, authRequest, requireApiKeyOwner } from '@/lib/api-auth'
-import { insertWebhookSql } from '@/lib/webhook-insert'
+import { insertWebhookSql, webhookSealKey } from '@/lib/webhook-insert'
 import { resolveEventTypes } from '@/lib/webhook-event-types'
 import crypto from 'crypto'
 import { chainConfig } from '@/lib/chain'
@@ -117,11 +118,17 @@ export async function POST(request: Request) {
   const sanitizedEvents = resolved.eventTypes
 
   // Generate a raw secret and store its SHA-256. The raw secret is returned once
-  // and never stored, but it is NOT the signing key: delivery uses the stored
-  // SHA-256 as the HMAC key (webhook-notifier.ts), so anyone who can read this
-  // column can forge signatures for this webhook. With WEBHOOK_SECRET_KEY set on
-  // the indexer, it seals the value into secret_enc and clears this column within
-  // a minute (apps/indexer/src/webhook-secret.ts).
+  // and never stored, but it is NOT the signing key: delivery uses the SHA-256 as
+  // the HMAC key (webhook-notifier.ts), so a read of it can forge signatures for
+  // this webhook. With WEBHOOK_SECRET_KEY set here (the same value as this chain's
+  // indexer), it is sealed before it is written, so no plaintext key ever reaches
+  // the table or its write-ahead log. Without it, the plaintext is stored and the
+  // indexer seals it within a minute (packages/db/webhook-secret.ts).
+  const sealKey = webhookSealKey()
+  if (sealKey === 'malformed') {
+    console.error('[webhooks] WEBHOOK_SECRET_KEY is set but malformed; refusing registrations rather than storing plaintext keys')
+    return NextResponse.json({ error: 'Webhook registration is temporarily unavailable' }, { status: 503 })
+  }
   const rawSecret = crypto.randomBytes(32).toString('hex')
   const secretHash = crypto.createHash('sha256').update(rawSecret).digest('hex')
 
@@ -173,13 +180,21 @@ export async function POST(request: Request) {
     }
 
     // Not tx.insert(schema.webhooks): see insertWebhookSql.
-    const rows = await tx.execute(insertWebhookSql({
+    const fields = {
       ownerAddress: owner,
       url,
       watchAddress: watchAddress?.toLowerCase() ?? null,
       eventTypes: sanitizedEvents,
-      secret: secretHash,
-    }))
+    }
+    let row: Parameters<typeof insertWebhookSql>[0] = { ...fields, secret: secretHash }
+    if (sealKey) {
+      // The seal is bound to the row's id, so reserve it first.
+      const [reserved] = Array.from(await tx.execute(
+        sql`SELECT nextval(pg_get_serial_sequence('webhooks', 'id'))::int AS id`,
+      ) as Iterable<{ id: number }>)
+      row = { ...fields, id: reserved.id, secretEnc: sealSigningKey(secretHash, sealKey, reserved.id) }
+    }
+    const rows = await tx.execute(insertWebhookSql(row))
     created = Array.from(rows as Iterable<{ id: number }>)[0]
   })
   if (capError || !created) {

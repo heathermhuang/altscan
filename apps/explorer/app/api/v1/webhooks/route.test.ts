@@ -3,7 +3,9 @@
  * (a webhook whose eventTypes lacks it is skipped), so a registration asking for nothing else used to
  * succeed, count against the owner's cap, and never fire. The database is faked; nothing here reaches it.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import crypto from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openSigningKey } from '@altscan/db'
 
 // selects: what each tx.select returns, in order (the owner's webhooks, then every active webhook's url).
 const h = vi.hoisted(() => ({ inserted: [] as Array<{ eventTypes: string[] }>, selects: [] as unknown[][], locks: [] as string[] }))
@@ -13,7 +15,8 @@ vi.mock('@/lib/api-auth', () => ({
   authFailure: () => new Response(null, { status: 429 }),
   requireApiKeyOwner: async () => ({ ok: true }),
 }))
-vi.mock('@/lib/webhook-insert', () => ({
+vi.mock('@/lib/webhook-insert', async (orig) => ({
+  ...(await orig<typeof import('@/lib/webhook-insert')>()),
   insertWebhookSql: (row: { eventTypes: string[] }) => { h.inserted.push(row); return 'insert' },
 }))
 vi.mock('@/lib/db', async () => {
@@ -21,6 +24,7 @@ vi.mock('@/lib/db', async () => {
   const tx = {
     execute: async (q: unknown) => {
       if (q === 'insert') return [{ id: 7 }]
+      if (JSON.stringify(q).includes('nextval')) return [{ id: 7 }] // the id a sealed registration reserves
       h.locks.push(JSON.stringify(q))
       return []
     },
@@ -119,5 +123,44 @@ describe('POST /api/v1/webhooks port', () => {
   it('accepts 443 written out, which the URL parser treats as the default', async () => {
     h.selects.push([], [])
     expect((await post(undefined, 'https://hooks.example.com:443/x')).status).toBe(201)
+  })
+})
+
+// 2026-12-20 audit, finding 8: registration stored the signing key in plaintext and the indexer sealed it up to a
+// minute later (three after a restart), so a read of the table in that window could forge the webhook's signatures.
+describe('POST /api/v1/webhooks sealing', () => {
+  const KEY = 'ab'.repeat(32)
+  const signingKeyOf = (raw: string) => crypto.createHash('sha256').update(raw).digest('hex')
+  beforeEach(() => { h.inserted.length = 0; h.selects.length = 0; h.locks.length = 0 })
+  afterEach(() => { delete process.env.WEBHOOK_SECRET_KEY })
+
+  it('with WEBHOOK_SECRET_KEY, writes only the sealed signing key, bound to the new id', async () => {
+    process.env.WEBHOOK_SECRET_KEY = KEY
+    h.selects.push([], [])
+    const res = await post()
+    expect(res.status).toBe(201)
+    const { id, secret } = await res.json()
+    const row = h.inserted[0] as unknown as { id?: number; secret?: string; secretEnc?: string }
+    expect(row.secret).toBeUndefined()
+    expect(row.id).toBe(id)
+    expect(openSigningKey(row.secretEnc!, Buffer.from(KEY, 'hex'), id)).toBe(signingKeyOf(secret))
+  })
+
+  it('refuses with 503 and writes nothing when WEBHOOK_SECRET_KEY is malformed', async () => {
+    process.env.WEBHOOK_SECRET_KEY = 'not-a-key'
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.selects.push([], [])
+    const res = await post()
+    expect(res.status).toBe(503)
+    expect(h.inserted).toEqual([])
+  })
+
+  it('without the key, writes the plaintext signing key as before, for the indexer to seal', async () => {
+    h.selects.push([], [])
+    const res = await post()
+    const { secret } = await res.json()
+    const row = h.inserted[0] as unknown as { secret?: string; secretEnc?: string }
+    expect(row.secret).toBe(signingKeyOf(secret))
+    expect(row.secretEnc).toBeUndefined()
   })
 })
