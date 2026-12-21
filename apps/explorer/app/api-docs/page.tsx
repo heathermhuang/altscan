@@ -270,6 +270,20 @@ const endpoints: Endpoint[] = [
       2
     ),
   },
+  {
+    method: 'POST',
+    path: '/api/v1/webhooks/{id}/rotate',
+    description: 'Give a webhook a new secret (requires X-API-Key belonging to ownerAddress). The new secret is returned once, and deliveries are signed with it from then on, so the old secret stops verifying immediately. Rotate if you think an old secret may have been exposed.',
+    params: [
+      { name: 'id', type: 'number', required: true, description: 'Webhook id (path)' },
+      { name: 'ownerAddress', type: 'string', required: true, description: 'Your address (0x-prefixed, query string)' },
+    ],
+    exampleResponse: JSON.stringify(
+      { id: 1, secret: 'def456...', message: 'Secret rotated. Keep it: it will not be shown again. Deliveries are signed with the new secret from now on.' },
+      null,
+      2
+    ),
+  },
   ...(chainConfig.features.hasWalletWatch ? ([
   {
     method: 'POST',

@@ -15,7 +15,8 @@ vi.mock('@/lib/api-auth', () => ({
   authFailure: () => new Response(null, { status: 429 }),
   requireApiKeyOwner: async () => ({ ok: true }),
 }))
-vi.mock('@/lib/webhook-insert', () => ({
+vi.mock('@/lib/webhook-insert', async (orig) => ({
+  ...(await orig<typeof import('@/lib/webhook-insert')>()),
   insertWebhookSql: (row: { eventTypes: string[] }) => { h.inserted.push(row); return 'insert' },
 }))
 vi.mock('@/lib/db', async () => {
