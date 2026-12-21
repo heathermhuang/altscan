@@ -6,7 +6,7 @@
 import { getChainConfig } from '@altscan/chain-config'
 import { getDb, schema, unwrapDbError } from './db'
 import { indexerConfig } from './config-instance'
-import { openSigningKey, parseWebhookSecretKey, sealSigningKey } from './webhook-secret'
+import { openSigningKey, parseWebhookSecretKey, sealSigningKey } from '@altscan/db'
 import { eq, or, and, inArray, isNull, isNotNull, sql } from 'drizzle-orm'
 import crypto from 'crypto'
 import dns from 'node:dns/promises'

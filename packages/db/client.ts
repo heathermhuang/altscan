@@ -198,4 +198,5 @@ export function dbErrorMessage(err: unknown): string {
 }
 
 export { schema }
+export { openSigningKey, parseWebhookSecretKey, sealSigningKey } from './webhook-secret'
 export type Db = ReturnType<typeof getDb>

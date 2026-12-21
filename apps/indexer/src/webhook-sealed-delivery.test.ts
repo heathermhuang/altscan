@@ -8,7 +8,7 @@
  */
 import crypto from 'crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sealSigningKey } from './webhook-secret'
+import { sealSigningKey } from '@altscan/db'
 
 const KEY_HEX = 'cd'.repeat(32)
 const KEY = Buffer.from(KEY_HEX, 'hex')

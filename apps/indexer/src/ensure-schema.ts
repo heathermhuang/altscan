@@ -534,8 +534,8 @@ export async function ensureSchema(): Promise<void> {
   // place so the tx page knows to refetch it. Lock-safe: addColumnIfMissing skips
   // the ALTER entirely once the column exists (see the CRITICAL note above).
   await addColumnIfMissing('transactions', 'body_pruned', 'BOOLEAN NOT NULL DEFAULT false')
-  // The sealed webhook signing key, written only by the indexer (webhook-secret.ts).
-  // The explorer never names it, so it does not depend on this having run.
+  // The sealed webhook signing key (packages/db/webhook-secret.ts). The explorer names it
+  // only when it has WEBHOOK_SECRET_KEY, so without the key it does not depend on this having run.
   await addColumnIfMissing('webhooks', 'secret_enc', 'TEXT')
   // Whether a cached history row's transaction reverted. Nullable with no default, so adding it rewrites nothing:
   // the rows cached before it read NULL (unknown). The explorer reads it without depending on it existing.

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { drizzle } from 'drizzle-orm/postgres-js'
 import { createMaintenanceConnection, schema } from '@altscan/db'
 import crypto from 'crypto'
-import { openSigningKey } from './webhook-secret'
+import { openSigningKey } from '@altscan/db'
 
 /**
  * Webhook failure accounting against a REAL Postgres, through the shipped notifyWebhooks.

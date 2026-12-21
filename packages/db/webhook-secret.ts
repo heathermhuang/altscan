@@ -10,10 +10,11 @@
  * signatures. Losing WEBHOOK_SECRET_KEY makes sealed webhooks undeliverable; their
  * owners must register them again.
  *
- * secret_enc is created by ensure-schema.ts and written only by the indexer. The
- * explorer's registration insert names its columns (apps/explorer/lib/webhook-insert.ts):
- * drizzle's insert lists every declared column, so an explorer deployed ahead of
- * this DDL would otherwise fail every webhook creation.
+ * With the same WEBHOOK_SECRET_KEY on the explorer, registration and rotation seal
+ * the key themselves, so a plaintext key is never written at all. secret_enc is
+ * created by the indexer's ensure-schema.ts. The explorer's registration insert names
+ * its columns (apps/explorer/lib/webhook-insert.ts) and writes secret_enc only when it
+ * has the key, so an explorer deployed ahead of that DDL still registers webhooks.
  */
 import crypto from 'crypto'
 

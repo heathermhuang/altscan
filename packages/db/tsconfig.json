@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "outDir": "./dist"
   },
-  "include": ["schema.ts", "client.ts"]
+  "include": ["schema.ts", "client.ts", "webhook-secret.ts"]
 }
