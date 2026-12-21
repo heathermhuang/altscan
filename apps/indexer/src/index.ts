@@ -28,6 +28,7 @@ import {
 } from './poison-block'
 import { healNextGap } from './gap-healer'
 import { RPC_URLS as SHARED_RPC_URLS, TRACE_RPC_URLS, safeRpcError } from './provider'
+import { ChainCheckedProvider } from './chain-checked-provider'
 import { detectReorgPinned, makeReorgDepsFrom, unwindFrom } from './reorg-handler'
 import { syncValidators } from './validator-syncer'
 import { startTokenMetadataHealer } from './token-metadata-healer'
@@ -127,10 +128,11 @@ async function main() {
   // probe before every request and re-enters "detect network" retry loops on
   // any hiccup. Observed 55 "failed to detect network" errors/minute on the
   // 2-RPC BNB setup, which collapsed throughput to 0.89 blk/s. Pinning the
-  // network ID up-front eliminates the probe entirely.
+  // network ID up-front eliminates the probe entirely. ChainCheckedProvider
+  // asks each endpoint once instead, and refuses one that is on another chain.
   const network = Network.from(chain.chainId)
   const providers = RPC_URLS.map(url =>
-    new JsonRpcProvider(url, network, { staticNetwork: network, batchMaxCount: indexerConfig.rpc.batchMaxCount })
+    new ChainCheckedProvider(url, network, { staticNetwork: network, batchMaxCount: indexerConfig.rpc.batchMaxCount })
   )
   // Internal transactions come from a SEPARATE trace endpoint (none of the block
   // endpoints can trace) and are gated on lag at the call site, so catch-up —
@@ -141,7 +143,7 @@ async function main() {
   // and providers reject or throttle batches of ~2MB trace responses (the first
   // boot ritual of this code got every trace refused as an over-size batch).
   const traceProvider = itx.enabled && traceUrl
-    ? new JsonRpcProvider(traceUrl, network, { staticNetwork: network, batchMaxCount: 1 })
+    ? new ChainCheckedProvider(traceUrl, network, { staticNetwork: network, batchMaxCount: 1 })
     : null
   if (itx.enabled && !traceUrl) {
     console.warn(`${TAG} INTERNAL_TX_ENABLED=1 but TRACE_RPC_URL is unset — internal transactions OFF`)
@@ -151,7 +153,7 @@ async function main() {
   )
   // Endpoint identity for failover logging. Zipped by index — `providers` is
   // built 1:1 from RPC_URLS directly above, so the indices cannot drift.
-  const urlLabelOf = new Map(providers.map((p, i) => [p, redactRpcUrl(RPC_URLS[i])]))
+  const urlLabelOf = new Map<JsonRpcProvider, string>(providers.map((p, i) => [p, redactRpcUrl(RPC_URLS[i])]))
   // Throttled: a permanently-sick endpoint fails on a large share of blocks, and
   // one log line each would bury the progress output. First hit reports
   // immediately (so a new failure is never silent), then at most once a minute

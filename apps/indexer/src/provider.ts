@@ -1,4 +1,5 @@
 import { JsonRpcProvider, Network } from 'ethers'
+import { ChainCheckedProvider } from './chain-checked-provider'
 import { getChainConfig } from '@altscan/chain-config'
 import { formatRedactedError } from './rpc-failover'
 import { indexerConfig } from './config-instance'
@@ -42,7 +43,7 @@ export const TRACE_RPC_URLS = (process.env.TRACE_RPC_URL ?? '')
 
 const rpcUrl = RPC_URLS[0] ?? chain.defaultRpcUrl
 const network = Network.from(chain.chainId)
-const provider = new JsonRpcProvider(rpcUrl, network, {
+const provider = new ChainCheckedProvider(rpcUrl, network, {
   staticNetwork: network,
   batchMaxCount: indexerConfig.rpc.batchMaxCount,
 })
