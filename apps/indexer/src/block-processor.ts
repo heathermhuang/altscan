@@ -300,6 +300,7 @@ export function tracesInFlight(): number { return traceCallsInFlight }
 export async function traceWithinBudget(
   provider: JsonRpcProvider,
   blockNumber: number,
+  blockHash: string,
   { deadlineMs = TRACE_DEADLINE_MS, maxInFlight = TRACE_MAX_IN_FLIGHT } = {},
 ): Promise<RawTraceTx[] | null> {
   if (traceCallsInFlight >= maxInFlight) {
@@ -307,7 +308,7 @@ export async function traceWithinBudget(
     return null
   }
   traceCallsInFlight++
-  const call = fetchBlockTraces(provider, blockNumber).finally(() => { traceCallsInFlight-- })
+  const call = fetchBlockTraces(provider, blockNumber, blockHash).finally(() => { traceCallsInFlight-- })
   try {
     return await withTimeout(call, deadlineMs, `block ${blockNumber} trace`)
   } catch (err) {
@@ -366,7 +367,7 @@ export const RETRACE_BACKLOG_MAX = 256
 /** Re-traces start only while this many trace calls or fewer are open: the spare half of the cap. */
 export const RETRACE_MAX_IN_FLIGHT = indexerConfig.indexing.concurrency
 
-type TraceMiss = { timestamp: Date; txHashes: string[]; attempts: number; dueAt: number; tracing: boolean }
+type TraceMiss = { blockHash: string; timestamp: Date; txHashes: string[]; attempts: number; dueAt: number; tracing: boolean }
 const traceMisses = new Map<number, TraceMiss>()
 const retraces = new Set<Promise<void>>()
 let retracesRecovered = 0
@@ -379,16 +380,16 @@ function dropTraceMiss(blockNumber: number, why: string): void {
   reportInternalTxProblem('trace', blockNumber, new Error(`re-trace abandoned (${why}); the block keeps no internal transactions`))
 }
 
-function noteTraceMiss(blockNumber: number, timestamp: Date, txHashes: string[]): void {
+function noteTraceMiss(blockNumber: number, blockHash: string, timestamp: Date, txHashes: string[]): void {
   if (!traceMisses.has(blockNumber) && traceMisses.size >= RETRACE_BACKLOG_MAX) {
     // Map order is insertion order, so the first key is the block that missed first.
     dropTraceMiss(traceMisses.keys().next().value as number, `backlog full at ${RETRACE_BACKLOG_MAX}`)
   }
-  traceMisses.set(blockNumber, { timestamp, txHashes, attempts: 0, dueAt: blockNumber + RETRACE_AFTER_BLOCKS, tracing: false })
+  traceMisses.set(blockNumber, { blockHash, timestamp, txHashes, attempts: 0, dueAt: blockNumber + RETRACE_AFTER_BLOCKS, tracing: false })
 }
 
 async function retrace(provider: JsonRpcProvider, blockNumber: number, miss: TraceMiss): Promise<void> {
-  const raw = await traceWithinBudget(provider, blockNumber, { maxInFlight: RETRACE_MAX_IN_FLIGHT })
+  const raw = await traceWithinBudget(provider, blockNumber, miss.blockHash, { maxInFlight: RETRACE_MAX_IN_FLIGHT })
   // A reorg unwind forgot this block while the trace was open: its rows are not wanted.
   if (traceMisses.get(blockNumber) !== miss) return
   if (raw) {
@@ -457,7 +458,7 @@ export async function processBlock(
   const blockPromise = provider.getBlock(blockNumber, true)
   const receiptsPromise = wantReceipts
     ? fetchBlockReceipts(provider, blockNumber)
-    : Promise.resolve([] as Array<{ txHash: string; receipt: NormalizedReceipt }>)
+    : Promise.resolve([] as Array<{ txHash: string; blockHash: string | null; receipt: NormalizedReceipt }>)
 
   // Bound the acquisition. An archive-refusing or throttled endpoint does NOT
   // fail fast — bsc.publicnode.com took ~85-90s to reject an archive request,
@@ -472,8 +473,15 @@ export async function processBlock(
   // per block on both chains), under their own shorter deadline and an in-flight
   // cap. Soft: a failure, a timeout or a full cap yields null and is reported, so
   // the block still lands. See traceWithinBudget.
+  //
+  // The trace is by the block's hash, so it starts once the block arrives. Its
+  // deadline still counts from here, or a slow block plus a hung trace endpoint
+  // would time the block out on every block endpoint.
+  const acquisitionStart = Date.now()
   const tracesPromise: Promise<RawTraceTx[] | null> = traceProvider
-    ? traceWithinBudget(traceProvider, blockNumber)
+    ? blockPromise.then(b => b?.hash
+      ? traceWithinBudget(traceProvider, blockNumber, b.hash, { deadlineMs: Math.max(1, TRACE_DEADLINE_MS - (Date.now() - acquisitionStart)) })
+      : null)
     : Promise.resolve(null)
   const [block, receipts, rawTraces] = await withTimeout(
     Promise.all([blockPromise, receiptsPromise, tracesPromise]),
@@ -510,6 +518,17 @@ export async function processBlock(
     { number: block.number, hash: block.hash, parentHash: block.parentHash },
     await readStoredLinks(blockNumber - 1, blockNumber + 1),
   )
+
+  // Receipts are fetched by height, alongside the block. A competing block at this
+  // height can hold the same transactions with different outcomes, and only the
+  // receipt's blockHash tells them apart. Above the first write, so rpc-failover
+  // tries another endpoint. A receipt that gives no hash is accepted, as before:
+  // refusing it would stop indexing on any endpoint that leaves the field out.
+  for (const r of receipts) {
+    if (r.blockHash && r.blockHash.toLowerCase() !== block.hash.toLowerCase()) {
+      throw new Error(`Block ${blockNumber} receipt for ${r.txHash} is for block ${r.blockHash}, not ${block.hash}`)
+    }
+  }
 
   const timestamp = new Date(Number(block.timestamp) * 1000)
 
@@ -602,7 +621,7 @@ export async function processBlock(
   await insertInternalTxRows(db, itxRows, blockNumber)
   // A failed trace (not an empty one) gets a few more tries in the background.
   if (traceProvider && rawTraces === null) {
-    noteTraceMiss(blockNumber, timestamp, block.prefetchedTransactions.map(tx => tx.hash))
+    noteTraceMiss(blockNumber, block.hash, timestamp, block.prefetchedTransactions.map(tx => tx.hash))
   }
 
   // ── 3. Decode receipts (already awaited above) ─────────────────

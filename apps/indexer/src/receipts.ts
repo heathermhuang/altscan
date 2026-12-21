@@ -94,10 +94,12 @@ function normalizeReceiptLog(l: { address: unknown; topics: unknown; data: strin
 export async function fetchBlockReceipts(
   provider: JsonRpcProvider,
   blockNumber: number,
-): Promise<Array<{ txHash: string; receipt: NormalizedReceipt }>> {
+): Promise<Array<{ txHash: string; blockHash: string | null; receipt: NormalizedReceipt }>> {
   const blockHex = '0x' + blockNumber.toString(16)
   const raw = await provider.send('eth_getBlockReceipts', [blockHex]) as Array<{
     transactionHash: string
+    /** Which block the receipt is from. processBlock refuses one that is not the block it fetched. */
+    blockHash?: string | null
     status?: string | null
     /** Pre-Byzantium receipts carry a state root instead of a status. */
     root?: string | null
@@ -120,7 +122,7 @@ export async function fetchBlockReceipts(
     throw new Error(`Block ${blockNumber} receipts unavailable (null response)`)
   }
 
-  const result: Array<{ txHash: string; receipt: NormalizedReceipt }> = []
+  const result: Array<{ txHash: string; blockHash: string | null; receipt: NormalizedReceipt }> = []
   for (const r of raw) {
     result.push({
       // Normalized HERE, once, at the boundary. assertReceiptCoverage compares
@@ -130,6 +132,7 @@ export async function fetchBlockReceipts(
       // The raw hash also feeds transfer and dex rows, whose SQL unique keys are
       // case-SENSITIVE, so a case variant could slip past them too.
       txHash: r.transactionHash.toLowerCase(),
+      blockHash: typeof r.blockHash === 'string' && r.blockHash !== '' ? r.blockHash : null,
       receipt: {
         status: parseReceiptStatus(r, blockNumber),
         gasUsed: BigInt(r.gasUsed),

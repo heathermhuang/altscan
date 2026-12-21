@@ -80,7 +80,7 @@ function providerFor(block: unknown, receipts: unknown = [], traces: unknown = n
     getBlock: vi.fn(async () => block),
     send: vi.fn(async (method: string) => {
       if (method === 'eth_getBlockReceipts') return receipts
-      if (method === 'debug_traceBlockByNumber') return traces
+      if (method === 'debug_traceBlockByHash') return traces
       throw new Error(`unexpected ${method}`)
     }),
   } as unknown as JsonRpcProvider
@@ -128,30 +128,30 @@ describe('traces never hold up the block', () => {
   it('returns the traces when the endpoint answers in time', async () => {
     const traces = [{ txHash: TX_HASH, result: {} }]
     const provider = { send: vi.fn(async () => traces) } as unknown as JsonRpcProvider
-    await expect(traceWithinBudget(provider, H, { deadlineMs: 1_000, maxInFlight: 4 })).resolves.toBe(traces)
+    await expect(traceWithinBudget(provider, H, HASH, { deadlineMs: 1_000, maxInFlight: 4 })).resolves.toBe(traces)
   })
 
   it('gives up on a trace that does not answer by the deadline', async () => {
-    await expect(traceWithinBudget(hangingProvider(), H, { deadlineMs: 10, maxInFlight: 4 })).resolves.toBeNull()
+    await expect(traceWithinBudget(hangingProvider(), H, HASH, { deadlineMs: 10, maxInFlight: 4 })).resolves.toBeNull()
   })
 
   it('a trace that errors yields null', async () => {
     const provider = { send: vi.fn(async () => { throw new Error('block not found') }) } as unknown as JsonRpcProvider
-    await expect(traceWithinBudget(provider, H, { deadlineMs: 1_000, maxInFlight: 4 })).resolves.toBeNull()
+    await expect(traceWithinBudget(provider, H, HASH, { deadlineMs: 1_000, maxInFlight: 4 })).resolves.toBeNull()
   })
 
   it('starts no trace while abandoned calls hold the cap, and frees a slot when one settles', async () => {
     const provider = hangingProvider()
     const opts = { deadlineMs: 10, maxInFlight: 2 }
-    await traceWithinBudget(provider, H, opts)
-    await traceWithinBudget(provider, H, opts)
+    await traceWithinBudget(provider, H, HASH, opts)
+    await traceWithinBudget(provider, H, HASH, opts)
     expect(tracesInFlight()).toBe(2)
-    await expect(traceWithinBudget(provider, H, opts)).resolves.toBeNull()
+    await expect(traceWithinBudget(provider, H, HASH, opts)).resolves.toBeNull()
     expect(provider.send).toHaveBeenCalledTimes(2)
 
     settleAll()
     await vi.waitFor(() => expect(tracesInFlight()).toBe(0))
-    const next = traceWithinBudget(provider, H, opts)
+    const next = traceWithinBudget(provider, H, HASH, opts)
     expect(provider.send).toHaveBeenCalledTimes(3)
     settleAll()
     await next
@@ -169,18 +169,79 @@ describe('traces never hold up the block', () => {
   })
 })
 
+describe('receipts and traces belong to the block that was fetched', () => {
+  // Both are fetched alongside the block, by height. Near the tip an endpoint can
+  // answer them from a competing block at the same height, which can hold the same
+  // transactions with different outcomes (2026-12-20 audit, finding 14).
+  const OTHER_HASH = '0x' + 'ee'.repeat(32)
+  const receipt = (over: Record<string, unknown> = {}) =>
+    ({ transactionHash: TX_HASH, blockHash: HASH, status: '0x1', gasUsed: '0x5208', logs: [], ...over })
+
+  const hung: Array<(v: unknown) => void> = []
+  afterEach(async () => {
+    vi.useRealTimers()
+    hung.splice(0).forEach(res => res([]))
+    await forgetTraceMissesFrom(0)
+    await vi.waitFor(() => expect(tracesInFlight()).toBe(0))
+  })
+
+  it('refuses receipts from another block at this height, before any write', async () => {
+    const onWritesBegan = vi.fn()
+    const provider = providerFor(blockStub({}, [txStub()]), [receipt({ blockHash: OTHER_HASH, status: '0x0' })])
+    await expect(processBlock(H, provider, false, onWritesBegan)).rejects.toThrow(/receipt .* is for block/)
+    expect(onWritesBegan).not.toHaveBeenCalled()
+    expect(inserts).toEqual([])
+  })
+
+  it('accepts a receipt that does not say which block it is for, as before', async () => {
+    // Refusing one would stop indexing on any endpoint that leaves the field out.
+    for (const blockHash of [undefined, null, '']) {
+      const provider = providerFor(blockStub({}, [txStub()]), [receipt({ blockHash })])
+      await expect(processBlock(H, provider, false)).resolves.toBeUndefined()
+    }
+  })
+
+  it('accepts receipts whose block hash differs only in letter case', async () => {
+    const provider = providerFor(blockStub({}, [txStub()]), [receipt({ blockHash: '0x' + HASH.slice(2).toUpperCase() })])
+    await expect(processBlock(H, provider, false)).resolves.toBeUndefined()
+  })
+
+  it('traces the block by its hash', async () => {
+    const trace = { send: vi.fn(async () => []) } as unknown as JsonRpcProvider & { send: ReturnType<typeof vi.fn> }
+    await processBlock(H, providerFor(blockStub({}, [txStub()])), true, undefined, trace)
+    expect(trace.send.mock.calls).toEqual([['debug_traceBlockByHash', [HASH, { tracer: 'callTracer' }]]])
+  })
+
+  it('a block that answers late still lands when the trace never answers', async () => {
+    // The trace now waits for the block's hash. Its deadline still counts from the
+    // start of the acquisition, or a slow block plus a hung trace would time the
+    // block out on every endpoint.
+    vi.useFakeTimers()
+    const T = indexerConfig.rpc.fetchTimeoutMs
+    const block = blockStub({}, [txStub()])
+    const provider = {
+      getBlock: vi.fn(() => new Promise(res => setTimeout(() => res(block), T / 2))),
+      send: vi.fn(async () => { throw new Error('unexpected') }),
+    } as unknown as JsonRpcProvider
+    const hanging = { send: vi.fn(() => new Promise(res => { hung.push(res) })) } as unknown as JsonRpcProvider
+    const outcome = processBlock(H, provider, true, undefined, hanging).then(() => 'landed', (err: Error) => err.message)
+    await vi.advanceTimersByTimeAsync(T + 1)
+    expect(await outcome).toBe('landed')
+  })
+})
+
 describe('a block whose trace failed is re-traced a few blocks later', () => {
   const MAX_LAG = 500
   const ownTrace = {
     txHash: TX_HASH,
     result: { type: 'CALL', from: ADDR, to: ADDR, value: '0x1', calls: [{ type: 'CALL', from: ADDR, to: ADDR, value: '0x5' }] },
   }
-  const hex = (n: number) => '0x' + n.toString(16)
   const tracer = (send: (...a: any[]) => Promise<unknown>) => ({ send: vi.fn(send) }) as unknown as JsonRpcProvider & { send: ReturnType<typeof vi.fn> }
   const notFound = async () => { throw new Error('block not found') }
   // skipLogs, so the block needs no receipts.
+  const hashOf = (n: number) => n === H ? HASH : '0x' + n.toString(16).padStart(64, '0')
   const missBlock = (n: number, trace: JsonRpcProvider) =>
-    processBlock(n, providerFor(blockStub({ number: n }, [txStub()])), true, undefined, trace)
+    processBlock(n, providerFor(blockStub({ number: n, hash: hashOf(n) }, [txStub()])), true, undefined, trace)
   const settle = () => forgetTraceMissesFrom(Number.POSITIVE_INFINITY)
   const itxRows = () => inserts.filter(i => i.table === schema.internalTransactions).flatMap(i => i.rows)
   const held: Array<(v: unknown) => void> = []
@@ -209,6 +270,9 @@ describe('a block whose trace failed is re-traced a few blocks later', () => {
     expect(itxRows()).toHaveLength(1)
     expect(itxRows()[0]).toMatchObject({ txHash: TX_HASH, blockNumber: H, value: '5' })
     expect(retraceBacklogStats()).toMatchObject({ pending: 0, recovered: before.recovered + 1, dropped: before.dropped })
+    // By the hash of the block that was stored, not by height: by then the height
+    // may hold another block.
+    expect(t.send.mock.calls[1]).toEqual(['debug_traceBlockByHash', [HASH, { tracer: 'callTracer' }]])
   })
 
   it('a block that traced fine is not queued', async () => {
@@ -252,7 +316,7 @@ describe('a block whose trace failed is re-traced a few blocks later', () => {
     t.send.mockClear()
     retraceMissedBlocks(t, H + 1 + RETRACE_AFTER_BLOCKS, MAX_LAG)
     await settle()
-    expect(t.send.mock.calls.map(c => c[1][0])).toEqual([hex(H + 1)])
+    expect(t.send.mock.calls.map(c => c[1][0])).toEqual([hashOf(H + 1)])
   })
 
   it('starts no re-trace while the spare half of the cap is in use, and charges it no attempt', async () => {
@@ -260,7 +324,7 @@ describe('a block whose trace failed is re-traced a few blocks later', () => {
     t.send.mockImplementationOnce(notFound).mockResolvedValue([ownTrace])
     await missBlock(H, t)
     const hanging = { send: vi.fn(() => new Promise(res => { held.push(res) })) } as unknown as JsonRpcProvider
-    for (let i = 0; i < RETRACE_MAX_IN_FLIGHT; i++) await traceWithinBudget(hanging, H, { deadlineMs: 1, maxInFlight: 1_000 })
+    for (let i = 0; i < RETRACE_MAX_IN_FLIGHT; i++) await traceWithinBudget(hanging, H, HASH, { deadlineMs: 1, maxInFlight: 1_000 })
     expect(tracesInFlight()).toBe(RETRACE_MAX_IN_FLIGHT)
 
     retraceMissedBlocks(t, H + RETRACE_AFTER_BLOCKS, MAX_LAG)
@@ -368,7 +432,7 @@ describe('processBlock — internal transactions never throw after the first wri
 
 describe('processBlock — gas price', () => {
   const receipt = (over: Record<string, unknown> = {}) => ({
-    transactionHash: TX_HASH, status: '0x1', gasUsed: '0x5208', logs: [], ...over,
+    transactionHash: TX_HASH, blockHash: HASH, status: '0x1', gasUsed: '0x5208', logs: [], ...over,
   })
 
   it('stores the receipt\'s effectiveGasPrice, not the type-2 max fee on the tx', async () => {
@@ -425,7 +489,7 @@ describe('processBlock — a node refusing a pair read is not the pair answering
   const swapBlock = (n: number, pair: string, call: (tx: { data: string }) => Promise<string>) => {
     const topic = '0x' + '00'.repeat(12) + ADDR.slice(2)
     const receipt = {
-      transactionHash: TX_HASH, status: '0x1', gasUsed: '0x5208',
+      transactionHash: TX_HASH, blockHash: HASH, status: '0x1', gasUsed: '0x5208',
       logs: [{ address: pair, logIndex: '0x0', topics: [SWAP_V2_TOPIC, topic, topic], data: coder.encode(['uint256', 'uint256', 'uint256', 'uint256'], [100n, 0n, 0n, 99n]) }],
     }
     return Object.assign(providerFor(blockStub({ number: n }, [txStub()]), [receipt]), { call: vi.fn(call) })
