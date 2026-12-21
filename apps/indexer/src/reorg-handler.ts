@@ -247,56 +247,64 @@ export async function unwindFrom(fromBlockNumber: number): Promise<void> {
   const db = getDb()
   console.warn(`[reorg-handler] unwinding all index rows for blocks >= ${fromBlockNumber}`)
 
-  // Poison decisions are block-scoped index state too, and above a fork the height
-  // refers to a DIFFERENT block — a surviving row would keep excluding that height
-  // from the resume gap scan forever, silently suppressing a genuine hole.
-  //
-  // FIRST, before any other delete, and that ordering is the whole point. Running it
-  // last looked equivalent — a throw propagates, the caller has not advanced
-  // lastIndexed, so the reorg is re-detected and retried. It is not equivalent: by
-  // then the ordinary deletes have already committed, so the stored tip row is GONE,
-  // and detectReorg treats a missing stored hash as "nothing to validate" and reports
-  // no reorg. The deleted canonical tail would go unreprocessed until a restart.
-  // Failing here instead leaves the index untouched, so the next check still sees the
-  // mismatch. (codex P1, round 5.)
-  //
-  // The reverse failure is benign: poison rows dropped while the unwind then fails
-  // only means those heights lose an exclusion, and they are still present in
-  // `blocks`, which the resume scan skips anyway. The retry re-runs the whole unwind.
-  //
-  // Deliberately NOT in UNWIND_ORDER, which runs after this: the ordering above is the
-  // point. The UNWIND_ORDER guardrail (reorg-handler.test.ts) excludes poisonBlocks by name
-  // for this reason.
-  await db.execute(sql`DELETE FROM poison_blocks WHERE block_number >= ${fromBlockNumber}`)
+  // One transaction: either every statement below commits or none does. Each used to
+  // commit on its own, so a failure part-way left a half-unwound index that readers
+  // could see and the retry started from. The order inside still matters for row
+  // locks and the FK, and the poison-first reasoning below still holds if a future
+  // change splits the transaction.
+  await db.transaction(async tx => {
 
-  // Rewind any heal_cursor that sits above the fork, for the same reason: it is a
-  // height-keyed claim ("everything up to here was re-indexed, drained and verified")
-  // about blocks this unwind is deleting.
-  //
-  // Without it the healer can loop forever making no progress. Its work window starts
-  // at heal_cursor + 1, so damage the unwind creates BELOW a high cursor is
-  // unreachable: the later window verifies clean, the strict density proof refuses on
-  // the block nothing re-indexed, and the range is re-selected on every tick. Rewinding
-  // here — where the damage is created — keeps the healer's own selection honest about
-  // what a tick can actually reach. (codex P2, follow-up round 2.)
-  await db.execute(sql`
-    UPDATE index_gaps SET heal_cursor = ${fromBlockNumber} - 1
-     WHERE heal_cursor >= ${fromBlockNumber}
-  `)
+    // Poison decisions are block-scoped index state too, and above a fork the height
+    // refers to a DIFFERENT block — a surviving row would keep excluding that height
+    // from the resume gap scan forever, silently suppressing a genuine hole.
+    //
+    // FIRST, before any other delete, and that ordering is the whole point. Running it
+    // last looked equivalent — a throw propagates, the caller has not advanced
+    // lastIndexed, so the reorg is re-detected and retried. It is not equivalent: by
+    // then the ordinary deletes have already committed, so the stored tip row is GONE,
+    // and detectReorg treats a missing stored hash as "nothing to validate" and reports
+    // no reorg. The deleted canonical tail would go unreprocessed until a restart.
+    // Failing here instead leaves the index untouched, so the next check still sees the
+    // mismatch. (codex P1, round 5.)
+    //
+    // The reverse failure is benign: poison rows dropped while the unwind then fails
+    // only means those heights lose an exclusion, and they are still present in
+    // `blocks`, which the resume scan skips anyway. The retry re-runs the whole unwind.
+    //
+    // Deliberately NOT in UNWIND_ORDER, which runs after this: the ordering above is the
+    // point. The UNWIND_ORDER guardrail (reorg-handler.test.ts) excludes poisonBlocks by name
+    // for this reason.
+    await tx.execute(sql`DELETE FROM poison_blocks WHERE block_number >= ${fromBlockNumber}`)
 
-  for (const t of UNWIND_ORDER) {
-    switch (t) {
-      case 'logs':           await db.delete(schema.logs).where(gte(schema.logs.blockNumber, fromBlockNumber)); break
-      case 'tokenTransfers': await db.delete(schema.tokenTransfers).where(gte(schema.tokenTransfers.blockNumber, fromBlockNumber)); break
-      case 'dexTrades':      await db.delete(schema.dexTrades).where(gte(schema.dexTrades.blockNumber, fromBlockNumber)); break
-      // Without this an orphaned trace survives the unwind, and its replay key
-      // (block_number, tx_hash, trace_address) makes onConflictDoNothing keep the
-      // stale row when the same tx is re-included at the same height.
-      case 'internalTransactions': await db.delete(schema.internalTransactions).where(gte(schema.internalTransactions.blockNumber, fromBlockNumber)); break
-      case 'gasHistory':     await db.delete(schema.gasHistory).where(gte(schema.gasHistory.blockNumber, fromBlockNumber)); break
-      case 'transactions':   await db.delete(schema.transactions).where(gte(schema.transactions.blockNumber, fromBlockNumber)); break
-      case 'blocks':         await db.delete(schema.blocks).where(gte(schema.blocks.number, fromBlockNumber)); break
+    // Rewind any heal_cursor that sits above the fork, for the same reason: it is a
+    // height-keyed claim ("everything up to here was re-indexed, drained and verified")
+    // about blocks this unwind is deleting.
+    //
+    // Without it the healer can loop forever making no progress. Its work window starts
+    // at heal_cursor + 1, so damage the unwind creates BELOW a high cursor is
+    // unreachable: the later window verifies clean, the strict density proof refuses on
+    // the block nothing re-indexed, and the range is re-selected on every tick. Rewinding
+    // here — where the damage is created — keeps the healer's own selection honest about
+    // what a tick can actually reach. (codex P2, follow-up round 2.)
+    await tx.execute(sql`
+      UPDATE index_gaps SET heal_cursor = ${fromBlockNumber} - 1
+       WHERE heal_cursor >= ${fromBlockNumber}
+    `)
+
+    for (const t of UNWIND_ORDER) {
+      switch (t) {
+        case 'logs':           await tx.delete(schema.logs).where(gte(schema.logs.blockNumber, fromBlockNumber)); break
+        case 'tokenTransfers': await tx.delete(schema.tokenTransfers).where(gte(schema.tokenTransfers.blockNumber, fromBlockNumber)); break
+        case 'dexTrades':      await tx.delete(schema.dexTrades).where(gte(schema.dexTrades.blockNumber, fromBlockNumber)); break
+        // Without this an orphaned trace survives the unwind, and its replay key
+        // (block_number, tx_hash, trace_address) makes onConflictDoNothing keep the
+        // stale row when the same tx is re-included at the same height.
+        case 'internalTransactions': await tx.delete(schema.internalTransactions).where(gte(schema.internalTransactions.blockNumber, fromBlockNumber)); break
+        case 'gasHistory':     await tx.delete(schema.gasHistory).where(gte(schema.gasHistory.blockNumber, fromBlockNumber)); break
+        case 'transactions':   await tx.delete(schema.transactions).where(gte(schema.transactions.blockNumber, fromBlockNumber)); break
+        case 'blocks':         await tx.delete(schema.blocks).where(gte(schema.blocks.number, fromBlockNumber)); break
+      }
     }
-  }
+  })
   console.warn(`[reorg-handler] unwind complete from block ${fromBlockNumber}`)
 }
