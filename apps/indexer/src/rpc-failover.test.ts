@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { DrizzleQueryError } from 'drizzle-orm'
-import { processWithFailover, readWithFailover, withTimeout, redactRpcUrl, redactRpcSecrets, formatRedactedError } from './rpc-failover'
+import { failoverKind, markNotEndpointFault, processWithFailover, readWithFailover, withTimeout, redactRpcUrl, redactRpcSecrets, formatRedactedError } from './rpc-failover'
 import { createEndpointHealth } from './endpoint-health'
 
 /**
@@ -32,6 +32,16 @@ describe('processWithFailover', () => {
     expect(work).toHaveBeenCalledTimes(2)
     expect(work).toHaveBeenNthCalledWith(1, 100, 'bad', expect.any(Function))
     expect(work).toHaveBeenNthCalledWith(2, 100, 'good', expect.any(Function))
+  })
+
+  it('stops at a database error before any write, and does not report it as a clean exhaustion', async () => {
+    // processBlock reads the stored chain before writing. A database failure there
+    // would fail the same on every endpoint, and counting it as exhausted-clean
+    // would let a database outage quarantine a good block.
+    const work = vi.fn().mockRejectedValue(markNotEndpointFault(new Error('connection terminated')))
+    const err = await processWithFailover(100, ['a', 'b', 'c'], 0, work).catch((e: unknown) => e)
+    expect(work).toHaveBeenCalledTimes(1)
+    expect(failoverKind(err)).not.toBe('exhausted-clean')
   })
 
   it('starts at the given index and wraps around', async () => {
