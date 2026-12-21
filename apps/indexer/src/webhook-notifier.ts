@@ -10,7 +10,7 @@ import { openSigningKey, parseWebhookSecretKey, sealSigningKey } from './webhook
 import { eq, or, and, inArray, isNull, isNotNull, sql } from 'drizzle-orm'
 import crypto from 'crypto'
 import dns from 'node:dns/promises'
-import net from 'node:net'
+import { isPublicAddress, postPinned } from './webhook-http'
 
 type WebhookPayload = {
   event: 'tx' | 'token_transfer' | 'new_block'
@@ -23,31 +23,17 @@ type WebhookPayload = {
   data: Record<string, unknown> | Record<string, unknown>[]
 }
 
-/** True for IPv4/IPv6 loopback, private, link-local, ULA and CGNAT ranges. */
-function isPrivateIp(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number)
-    return (
-      a === 0 || a === 10 || a === 127 ||
-      (a === 192 && b === 168) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 169 && b === 254) ||   // link-local (incl. 169.254.169.254 metadata)
-      (a === 100 && b >= 64 && b <= 127) // CGNAT
-    )
-  }
-  const low = ip.toLowerCase().replace(/^::ffff:/, '')
-  if (net.isIPv4(low)) return isPrivateIp(low)
-  return low === '::1' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80')
-}
-
 /**
  * SSRF defense at delivery time. The registration-time host check only inspects
  * the URL *string*; it cannot stop DNS rebinding (a hostname that resolved public
- * at registration, re-pointed to an internal IP later). Two layers here:
- *   1. Require https:// — an internal HTTP-only service (e.g. the cloud metadata
- *      endpoint) cannot complete a public-CA TLS handshake for the registered host.
- *   2. Resolve the hostname NOW and reject if any A/AAAA record is private/reserved.
- * Redirect following is disabled separately (`redirect: 'error'`).
+ * at registration, re-pointed to an internal IP later). Layers here:
+ *   1. Require https:// on the default port — an internal HTTP-only service (e.g. the
+ *      cloud metadata endpoint) cannot complete a public-CA TLS handshake for the
+ *      registered host, and no other port is ever dialled.
+ *   2. Resolve the hostname NOW and reject if any A/AAAA record is not public, which
+ *      also gives the warning below a reason.
+ *   3. postPinned repeats that check inside the socket's own lookup, so the address
+ *      it connects to is one that was checked. It never follows a redirect.
  */
 async function isUrlSafe(url: string): Promise<boolean> {
   let parsed: URL
@@ -57,6 +43,7 @@ async function isUrlSafe(url: string): Promise<boolean> {
     return false
   }
   if (parsed.protocol !== 'https:') return false
+  if (parsed.port !== '') return false // the URL parser drops an explicit :443, so '' is 443
   const hostname = parsed.hostname.toLowerCase()
   const blockedHosts = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|0\.0\.0\.0|169\.254\.|::1|fc00:|fe80:|0x|%)/
   if (blockedHosts.test(hostname)) return false
@@ -65,7 +52,7 @@ async function isUrlSafe(url: string): Promise<boolean> {
   try {
     const addrs = await dns.lookup(hostname, { all: true })
     if (addrs.length === 0) return false
-    if (addrs.some((a) => isPrivateIp(a.address))) return false
+    if (addrs.some((a) => !isPublicAddress(a.address))) return false
   } catch {
     return false
   }
@@ -85,7 +72,7 @@ async function deliverWebhook(url: string, secretHash: string, payload: WebhookP
     // Instead, use the secretHash directly as the HMAC key. Developers verify by computing
     // HMAC-SHA256(payload, sha256(theirSecret)).
     const sig = crypto.createHmac('sha256', secretHash).update(body).digest('hex')
-    const res = await fetch(url, {
+    const res = await postPinned(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -95,8 +82,6 @@ async function deliverWebhook(url: string, secretHash: string, payload: WebhookP
       },
       body,
       signal: AbortSignal.timeout(10000),
-      // Prevent following redirects to internal URLs
-      redirect: 'error',
     })
     return res.ok
   } catch {

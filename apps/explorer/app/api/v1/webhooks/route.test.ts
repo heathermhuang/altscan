@@ -102,3 +102,22 @@ describe('POST /api/v1/webhooks caps across owners', () => {
     expect(h.locks[1]).toContain('webhooks:global')
   })
 })
+
+// 2026-12-20 audit, finding 3: any port was accepted (6379 and 22 returned 201). Delivery refuses anything but 443,
+// so registration says so up front instead of storing a webhook that can never be delivered.
+describe('POST /api/v1/webhooks port', () => {
+  beforeEach(() => { h.selects.length = 0 })
+
+  it.each(['https://hooks.example.com:6379/x', 'https://hooks.example.com:22/x', 'https://hooks.example.com:8443/x'])(
+    'refuses %s', async (url) => {
+      h.selects.push([], [])
+      const res = await post(undefined, url)
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/443/)
+    })
+
+  it('accepts 443 written out, which the URL parser treats as the default', async () => {
+    h.selects.push([], [])
+    expect((await post(undefined, 'https://hooks.example.com:443/x')).status).toBe(201)
+  })
+})

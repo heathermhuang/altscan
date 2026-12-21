@@ -89,6 +89,11 @@ export async function POST(request: Request) {
   if (parsedUrl.protocol !== 'https:') {
     return NextResponse.json({ error: 'Webhook URL must use HTTPS' }, { status: 400 })
   }
+  // Delivery dials 443 only, so refuse any other port here rather than store a webhook that can never fire. The URL
+  // parser drops an explicit :443, so an empty port is 443.
+  if (parsedUrl.port !== '') {
+    return NextResponse.json({ error: 'Webhook URL must use the default HTTPS port (443)' }, { status: 400 })
+  }
   const hostname = parsedUrl.hostname.toLowerCase()
   // Block internal/private networks — prevents SSRF against internal services
   const blockedHosts = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|0\.0\.0\.0|169\.254\.|::1|fc00:|fe80:|0x|%)/
