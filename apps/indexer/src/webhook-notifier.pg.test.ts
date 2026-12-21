@@ -36,6 +36,8 @@ const h = vi.hoisted(() => ({
 }))
 vi.mock('./db', async (orig) => ({ ...(await orig<typeof import('./db')>()), getDb: () => h.db }))
 vi.mock('node:dns/promises', () => ({ default: { lookup: async () => [{ address: '93.184.216.34', family: 4 }] } }))
+// Delivery POSTs through webhook-http's pinned socket; route it back through the fetch these tests stub.
+vi.mock('./webhook-http', async (orig) => ({ ...(await orig<typeof import('./webhook-http')>()), postPinned: (url: string, init: RequestInit) => fetch(url, init) }))
 
 describe.skipIf(!PG_URL)('webhook failure accounting — against a real Postgres', () => {
   let conn: ReturnType<typeof createMaintenanceConnection>
