@@ -20,7 +20,7 @@ vi.mock('../../indexer/src/db', async (orig) => {
     select: () => ({ from: () => ({ where: async () => [
       { id: 1, url: 'https://hooks.example.com/x', secret: STORED, watchAddress: null, eventTypes: ['tx'] },
     ] }) }),
-    execute: async () => [{ webhook_id: 1 }], // the delivery claim
+    execute: async () => [{ webhook_id: 1, secret: STORED, secret_enc: null }], // the delivery claim, with the current key
     update: () => ({ set: () => ({ where: async () => [] }) }),
   }
   return { ...(await orig<typeof import('../../indexer/src/db')>()), getDb: () => db }

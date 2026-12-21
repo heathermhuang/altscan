@@ -10,8 +10,8 @@ import { webhookSealKey } from '@/lib/webhook-insert'
 export const dynamic = 'force-dynamic'
 
 /**
- * Give a webhook a new secret. The old one stops verifying at the next delivery: the indexer reads the key on every
- * delivery, so nothing caches it.
+ * Give a webhook a new secret. The old one stops verifying at the next delivery: the indexer reads the key again as it
+ * claims each delivery, so a run already under way picks up the new one too.
  *
  * Sealing a signing key at rest does not revoke copies taken before it was sealed, from the table or a backup of it
  * (2026-12-20 audit, finding 8). Rotating does. Authorized like DELETE: the caller's API key must belong to ownerAddress,

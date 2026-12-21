@@ -15,12 +15,18 @@ const KEY = Buffer.from(KEY_HEX, 'hex')
 const STORED = crypto.createHash('sha256').update('raw secret').digest('hex')
 
 type Row = { id: number; url: string; secret: string | null; secretEnc: string | null; watchAddress: null; eventTypes: string[] }
-const h = vi.hoisted(() => ({ row: null as unknown as Row, executes: 0, updates: 0 }))
+// claimed: the key as the delivery claim reads it, when a test changes it after the block's own read (a rotation).
+const h = vi.hoisted(() => ({ row: null as unknown as Row, claimed: null as null | { secret: string | null; secretEnc: string | null }, executes: 0, updates: 0 }))
 
 vi.mock('./db', async (orig) => {
   const db = {
     select: () => ({ from: () => ({ where: async () => [h.row] }) }),
-    execute: async () => { h.executes++; return [{ webhook_id: h.row.id }] }, // the delivery claim
+    // The delivery claim, which also reads the webhook's current key.
+    execute: async () => {
+      h.executes++
+      const k = h.claimed ?? h.row
+      return [{ webhook_id: h.row.id, secret: k.secret, secret_enc: k.secretEnc }]
+    },
     update: () => ({ set: () => ({ where: async () => { h.updates++; return [] } }) }),
   }
   return { ...(await orig<typeof import('./db')>()), getDb: () => db }
@@ -45,7 +51,7 @@ async function deliver(): Promise<{ body: string; signature: string } | null> {
 
 const hmac = (key: string, body: string) => 'sha256=' + crypto.createHmac('sha256', key).update(body).digest('hex')
 
-beforeEach(() => { h.executes = 0; h.updates = 0 })
+beforeEach(() => { h.executes = 0; h.updates = 0; h.claimed = null })
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('delivery from a sealed signing key', () => {
@@ -72,5 +78,16 @@ describe('delivery from a sealed signing key', () => {
     expect(await deliver()).toBeNull()
     expect(h.executes).toBe(0) // no delivery claim
     expect(h.updates).toBe(0)  // no fail_count write
+  })
+
+  // Codex on #419: a run reads every webhook's key up front, then delivers one at a time, waiting up to 10 s on each.
+  // A rotation in between must not leave the later deliveries signed with the old key.
+  it('signs with the key as it stands at the claim, not as the block first read it', async () => {
+    vi.stubEnv('WEBHOOK_SECRET_KEY', KEY_HEX)
+    const ROTATED = crypto.createHash('sha256').update('rotated secret').digest('hex')
+    h.row = row({ secretEnc: sealSigningKey(STORED, KEY, 1) })
+    h.claimed = { secret: null, secretEnc: sealSigningKey(ROTATED, KEY, 1) }
+    const sent = await deliver()
+    expect(sent!.signature).toBe(hmac(ROTATED, sent!.body))
   })
 })
