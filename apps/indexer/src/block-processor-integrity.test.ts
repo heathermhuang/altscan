@@ -22,6 +22,8 @@ const { inserts, holdInserts } = vi.hoisted(() => ({
 vi.mock('./db', async importOriginal => {
   const actual = await importOriginal<typeof import('./db')>()
   const db = {
+    // The stored-chain read before the first write: nothing is stored.
+    select: () => ({ from: () => ({ where: () => ({ orderBy: async () => [] }) }) }),
     insert: (table: unknown) => ({
       values: (rows: any) => {
         inserts.push({ table, rows: Array.isArray(rows) ? rows : [rows] })

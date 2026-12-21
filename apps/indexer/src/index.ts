@@ -30,6 +30,7 @@ import { healNextGap } from './gap-healer'
 import { RPC_URLS as SHARED_RPC_URLS, TRACE_RPC_URLS, safeRpcError } from './provider'
 import { ChainCheckedProvider } from './chain-checked-provider'
 import { detectReorgPinned, makeReorgDepsFrom, unwindFrom } from './reorg-handler'
+import { BlockContinuityError, firstBreak, readStoredLinks } from './block-continuity'
 import { syncValidators } from './validator-syncer'
 import { startTokenMetadataHealer } from './token-metadata-healer'
 import { startRetentionCleanup, reportIndexerLag } from './retention-cleanup'
@@ -654,6 +655,8 @@ async function main() {
       // at line ~305 to type `null` under strictNullChecks.
       let failure = null as { block: number; err: unknown } | null
       let nextIdx = 0
+      // Heights an endpoint refused because the block did not fit the stored chain.
+      const refused = new Set<number>()
       let windowStart = Date.now()
       let windowBlocks = 0
 
@@ -742,7 +745,8 @@ async function main() {
                 blockNum,
                 providers,
                 workerId,
-                (b, p, onSideEffect) => processBlock(b, p, false, onSideEffect, latest - b <= itx.maxLag ? traceProvider : null),
+                (b, p, onSideEffect) => processBlock(b, p, false, onSideEffect, latest - b <= itx.maxLag ? traceProvider : null)
+                  .catch(err => { if (err instanceof BlockContinuityError) refused.add(b); throw err }),
                 reportFailover,
                 endpointHealth,
               )
@@ -770,6 +774,23 @@ async function main() {
           }
         })
       )
+
+      // Each worker checks its block against the stored neighbours, but a neighbour
+      // still in flight in another worker is not stored yet, so two blocks from
+      // different forks can land side by side. And a block every endpoint refused
+      // stays refused while the row it conflicts with is stored, until quarantine
+      // steps over a good block. Either way, redo the batch from its start, which the
+      // boundary check above has just verified.
+      const refusedAndFailed = [...refused].some(b => blockStatus[b - from] === 3)
+      const broken = firstBreak(await readStoredLinks(from - 1, to))
+      if (refusedAndFailed || broken !== null) {
+        console.warn(`${TAG} ⚠ blocks ${from}..${to} ${broken !== null ? `do not form one chain at ${broken}` : 'were refused as not fitting the stored chain'} — redoing them`)
+        await recoverFromReorg(from - 1)
+        // Paced like the failure path below: an endpoint still on the other fork
+        // would otherwise redo the batch as fast as the RPC answers.
+        await sleep(1000)
+        continue
+      }
 
       if (failure) {
         // Same leak as the failover logger: ethers puts the full requestUrl in

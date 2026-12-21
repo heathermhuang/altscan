@@ -9,6 +9,7 @@ import { enqueueAddressActivity } from './address-activity'
 import { fetchBlockReceipts, type NormalizedLog, type NormalizedReceipt } from './receipts'
 import { decodeTransferLog, isTransferTopic } from './transfer-log'
 import { withTimeout } from './rpc-failover'
+import { assertFitsStoredChain, readStoredLinks } from './block-continuity'
 import { notifyWebhooks } from './webhook-notifier'
 import { safeRpcError } from './provider'
 import { fetchTokenMetadata, isTransportError, UNKNOWN_NAME, UNKNOWN_SYMBOL } from './token-metadata'
@@ -501,6 +502,13 @@ export async function processBlock(
     block.prefetchedTransactions.map(tx => tx.hash),
     receipts.map(r => r.txHash),
     wantReceipts,
+  )
+
+  // Refuse a block from a different fork than the stored chain, also above the
+  // first write, so rpc-failover tries another endpoint. See block-continuity.
+  assertFitsStoredChain(
+    { number: block.number, hash: block.hash, parentHash: block.parentHash },
+    await readStoredLinks(blockNumber - 1, blockNumber + 1),
   )
 
   const timestamp = new Date(Number(block.timestamp) * 1000)
