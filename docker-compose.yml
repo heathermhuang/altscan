@@ -106,7 +106,10 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "${EXPLORER_PORT:-3000}:3000"
+      # Loopback only by default: a client that reaches this port directly can forge its IP
+      # address and so escape the rate limits. Put a proxy in front to go public, or set
+      # EXPLORER_BIND=0.0.0.0 to open the port to your network (docs/SELF_HOSTING.md).
+      - "${EXPLORER_BIND:-127.0.0.1}:${EXPLORER_PORT:-3000}:3000"
     environment:
       CHAIN: ${CHAIN:-bnb}
       DATABASE_URL: *db_url

@@ -21,6 +21,11 @@ reads it only when it creates the data volume. The stack also publishes Postgres
 `127.0.0.1:5432` so you can inspect it with `psql` from the same machine; it is not
 reachable from other hosts.
 
+The explorer is also published on `127.0.0.1` only, so it opens from the machine that runs
+it and nowhere else. To put it online, see [Going public](#going-public). To open it from
+other machines on a network you trust, set `EXPLORER_BIND=0.0.0.0` in `.env` and run
+`docker compose up -d`.
+
 Compose passes the containers only the variables listed in
 [`docker-compose.yml`](../docker-compose.yml). To set any other variable this guide
 mentions, add it to that service's `environment:` block.
@@ -265,13 +270,24 @@ encrypts each signing key at rest within a minute of its creation; signatures do
 change. Keep the value safe: if it is lost, encrypted webhooks stop being delivered until
 their owners register them again.
 
-Put the explorer behind a proxy that sets the client-IP headers itself. The explorer
-takes the visitor's address from `CF-Connecting-IP`, `X-Real-IP` and `X-Forwarded-For`
-for its per-IP rate limits and its abuse denylist. The Docker stack publishes the
-explorer's port directly, so a client can send those headers itself and pick any address.
-Cloudflare in front of the explorer sets them for you. A reverse proxy of your own must
-drop any client-sent `CF-Connecting-IP`, set `X-Real-IP`, and append the client to
-`X-Forwarded-For`. Then let only that proxy reach the explorer's port.
+### Going public
+
+Put a proxy in front of the explorer, and let only that proxy reach the explorer's port.
+For its per-IP rate limits and its abuse denylist, the explorer takes the visitor's address
+from the **last** entry in `X-Forwarded-For`. If that entry is a Cloudflare address, it uses
+`CF-Connecting-IP` instead. A client that reaches the port directly can send those headers
+itself and pick any address.
+
+- **A proxy on the same machine** (nginx, Caddy, `cloudflared`): keep the default and proxy
+  to `127.0.0.1:3000`. The proxy must append the connecting address to `X-Forwarded-For`,
+  or replace the header with it. In nginx that is
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+- **A proxy in another container**: attach it to this stack's network (`altscan_default`)
+  and proxy to `explorer:3000`. On Linux, a container cannot reach the host's `127.0.0.1`.
+- **A proxy on another machine**, Cloudflare included: set `EXPLORER_BIND` to the address
+  that proxy connects to (`0.0.0.0` for all), and have a firewall in front of the machine
+  accept only the proxy's addresses. `ufw` on the machine itself is not enough, because
+  Docker's own rules bypass it.
 
 ## Licence
 
