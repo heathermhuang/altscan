@@ -15,7 +15,7 @@ import { agentSearchFrontMatter } from '@/lib/agent-search'
 //
 // Static pages (/, /about, /developer, /api-docs) — handled by STATIC_HANDLERS.
 // Dynamic pages (/tx/:hash, /block/:n) — handled by dispatchDynamic; PK lookups
-// are sub-millisecond and cache for a year (mined entities are immutable).
+// are sub-millisecond and cache for a year once settled (entityCacheControl).
 // /address/* is intentionally excluded — fan-out queries against a bloated
 // transactions heap can hang for minutes; agents should use /api/v1/addresses.
 
@@ -106,7 +106,7 @@ function developerMarkdown(): string {
     '',
     'Markdown-enabled paths:',
     '- Static: `/`, `/about`, `/api-docs`, `/developer`',
-    '- Dynamic (PK lookups, immutable): `/tx/{hash}`, `/blocks/{number}`',
+    '- Dynamic (PK lookups): `/tx/{hash}`, `/blocks/{number}`',
     '',
     '`/address/*` is intentionally HTML-only — its fan-out queries are too heavy for ad-hoc requests. Use `/api/v1/addresses/{addr}` for structured access.',
     '',
@@ -149,7 +149,19 @@ const STATIC_HANDLERS: Record<string, Handler> = {
 
 const BLOCK_NUMBER = /^\d{1,12}$/
 
-async function txMarkdown(hash: string): Promise<string | null> {
+// Far past either chain's reorg window (BNB ~15 blocks x 0.45s, ETH ~3 x 12s), as in lib/api-tx-lookup.ts.
+const SETTLED_AGE_MS = 10 * 60_000
+
+/** A reorg can still replace a recent block, and the transactions in it, so only a settled one is immutable. */
+function entityCacheControl(blockTime: Date): string {
+  return Date.now() - blockTime.getTime() < SETTLED_AGE_MS
+    ? 'public, max-age=60'
+    : 'public, max-age=31536000, immutable'
+}
+
+type Entity = { md: string; cacheControl: string }
+
+async function txMarkdown(hash: string): Promise<Entity | null> {
   const c = chainConfig
   const rows = await db
     .select()
@@ -191,10 +203,10 @@ async function txMarkdown(hash: string): Promise<string | null> {
     `- HTML: https://${c.domain}/tx/${tx.hash}`,
     '',
   )
-  return lines.join('\n')
+  return { md: lines.join('\n'), cacheControl: entityCacheControl(tx.timestamp) }
 }
 
-async function blockMarkdown(num: number): Promise<string | null> {
+async function blockMarkdown(num: number): Promise<Entity | null> {
   const c = chainConfig
   const rows = await db
     .select()
@@ -232,7 +244,7 @@ async function blockMarkdown(num: number): Promise<string | null> {
     `- HTML: https://${c.domain}/blocks/${block.number}`,
     '',
   )
-  return lines.join('\n')
+  return { md: lines.join('\n'), cacheControl: entityCacheControl(block.timestamp) }
 }
 
 // The path and the id come out of the URL already percent-decoded, and this body is read by agents:
@@ -296,11 +308,11 @@ async function dispatch(path: string): Promise<RouteResult> {
       return { body: notFoundMarkdown('tx', hash), status: 404, cacheControl: 'public, max-age=60' }
     }
     try {
-      const md = await txMarkdown(hash)
-      if (!md) {
+      const entity = await txMarkdown(hash)
+      if (!entity) {
         return { body: notFoundMarkdown('tx', hash), status: 404, cacheControl: 'public, max-age=60' }
       }
-      return { body: md, status: 200, cacheControl: 'public, max-age=31536000, immutable' }
+      return { body: entity.md, status: 200, cacheControl: entity.cacheControl }
     } catch {
       return { body: notFoundMarkdown('tx', hash), status: 503, cacheControl: 'no-store' }
     }
@@ -317,11 +329,11 @@ async function dispatch(path: string): Promise<RouteResult> {
       return { body: notFoundMarkdown('block', raw), status: 404, cacheControl: 'public, max-age=60' }
     }
     try {
-      const md = await blockMarkdown(num)
-      if (!md) {
+      const entity = await blockMarkdown(num)
+      if (!entity) {
         return { body: notFoundMarkdown('block', raw), status: 404, cacheControl: 'public, max-age=60' }
       }
-      return { body: md, status: 200, cacheControl: 'public, max-age=31536000, immutable' }
+      return { body: entity.md, status: 200, cacheControl: entity.cacheControl }
     } catch {
       return { body: notFoundMarkdown('block', raw), status: 503, cacheControl: 'no-store' }
     }
