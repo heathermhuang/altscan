@@ -9,6 +9,7 @@ import crypto from 'crypto'
 import { verifyMessage } from 'ethers'
 import { isHexAddress, isLowerHexAddress } from '@/lib/hex'
 import { positiveIntEnv } from '@/lib/env'
+import { readJsonObject } from '@/lib/json-body'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,8 @@ export const dynamic = 'force-dynamic'
  */
 const API_KEY_MINTS_PER_HOUR = positiveIntEnv('API_KEY_MINTS_PER_HOUR', 5)
 const HOUR_MS = 60 * 60 * 1000
+/** The api_keys.label column's length. */
+const LABEL_MAX = 255
 
 /** Message the client must sign: deterministic and timestamped; reusable only inside the skew window. */
 function expectedMessage(ownerAddress: string, timestamp: number): string {
@@ -62,11 +65,17 @@ export async function POST(request: Request) {
     return rateLimitResponse()
   }
 
-  const body = await request.json() as { ownerAddress: string; label?: string; signature?: string; timestamp?: number }
-  const { ownerAddress, label, signature, timestamp } = body
+  const body = await readJsonObject(request)
+  if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  const { ownerAddress, signature, timestamp } = body as { ownerAddress?: unknown; signature?: string; timestamp?: number }
+  const label = body.label ?? null
 
-  if (!ownerAddress || !isHexAddress(ownerAddress)) {
+  if (typeof ownerAddress !== 'string' || !isHexAddress(ownerAddress)) {
     return NextResponse.json({ error: 'Invalid ownerAddress' }, { status: 400 })
+  }
+  // Checked here because the insert would fail as a 500: Postgres text cannot hold a NUL either.
+  if (label !== null && (typeof label !== 'string' || label.length > LABEL_MAX || label.includes('\0'))) {
+    return NextResponse.json({ error: `label must be a string of at most ${LABEL_MAX} characters` }, { status: 400 })
   }
 
   // Verify wallet ownership via signature — prevents creating keys for arbitrary addresses.
@@ -98,7 +107,7 @@ export async function POST(request: Request) {
   // belong to ownerAddress; that check reads through the pool, so it runs first.
   const owner = ownerAddress.toLowerCase()
   const ownerAuth = await requireApiKeyOwner(request, owner)
-  const created = await mintApiKey(db, owner, { keyHash, keyPrefix, label: label ?? null }, ownerAuth)
+  const created = await mintApiKey(db, owner, { keyHash, keyPrefix, label }, ownerAuth)
   if (!created.ok) return NextResponse.json({ error: created.error }, { status: created.status })
 
   return NextResponse.json({
