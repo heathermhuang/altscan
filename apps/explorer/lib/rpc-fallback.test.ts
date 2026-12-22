@@ -1,3 +1,5 @@
+import { inspect } from 'node:util'
+import { makeError } from 'ethers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const provider = vi.hoisted(() => ({
@@ -227,5 +229,29 @@ describe('fetchBlockFromRpc — a failed RPC call is not an absence', () => {
   it('still reports a genuinely unknown block as null', async () => {
     provider.getBlock.mockResolvedValue(null)
     await expect(fetchBlockFromRpc(456)).resolves.toBeNull()
+  })
+})
+
+// Next logs an error a page render throws, own properties included, and an ethers HTTP error carries
+// the endpoint's full URL (which may hold a provider key) in its message, its stack and its `info`.
+describe('the error rethrown on a failed call', () => {
+  const failed = () => makeError('server response 500', 'SERVER_ERROR', {
+    request: {} as never,
+    response: {} as never,
+    info: { requestUrl: 'https://rpc.example/v2/SECRETKEY', responseStatus: '500' },
+  })
+
+  it.each([
+    ['transaction', () => fetchTxFactsFromRpc(hashOf('9'))],
+    ['block', () => fetchBlockFromRpc(987)],
+  ])('%s: keeps what went wrong and where, without the endpoint URL', async (_name, call) => {
+    provider.getTransaction.mockRejectedValue(failed())
+    provider.getTransactionReceipt.mockRejectedValue(failed())
+    provider.getBlock.mockRejectedValue(failed())
+    const err = await call().then(() => null, (e: unknown) => e)
+    expect(err).toBeInstanceOf(Error)
+    expect((err as Error).message).toContain('server response 500')
+    expect((err as Error).stack).toContain('rpc-fallback.test.ts')
+    expect(inspect(err, { depth: 6, showHidden: true })).not.toContain('SECRETKEY')
   })
 })

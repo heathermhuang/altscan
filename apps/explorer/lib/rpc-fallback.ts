@@ -6,6 +6,7 @@
  * RPC calls for the same missing entity within a short window.
  */
 import { swallow } from './observability'
+import { redactError } from './redact'
 import { getWebProvider } from './rpc'
 import { createTtlCache } from './ttl-cache'
 
@@ -154,8 +155,9 @@ export async function fetchTxFactsFromRpc(hash: string): Promise<RpcTxFacts | nu
     // cached that render. Rethrow so the render fails instead of producing a
     // cacheable "missing" page; only a node answering null means missing (and
     // only that is negative-cached, above). Logged first so it stays greppable.
+    // Redacted, because Next logs what a render throws and ethers puts the endpoint URL in it.
     swallow('rpc/tx', e)
-    throw e
+    throw redactError(e)
   }
 }
 
@@ -229,6 +231,6 @@ export async function fetchBlockFromRpc(blockNumber: number): Promise<RpcBlock |
     // block page emits noindex for null. Callers that only want optional data
     // from this (the tx page's base fee) must catch.
     swallow('rpc/block', e)
-    throw e
+    throw redactError(e)
   }
 }

@@ -15,9 +15,10 @@
 set -e
 
 resolve_tip() {
-  rpc_url="$1"
-  node -e '
-    const url = process.argv[1];
+  # Passed in the environment, not as an argument: the URL may carry a provider key, and any user
+  # on the machine can read a process's arguments.
+  TIP_RPC_URL="$1" node -e '
+    const url = process.env.TIP_RPC_URL;
     const lookback = Number(process.env.START_BLOCK_LOOKBACK || "1000");
     fetch(url, {
       method: "POST",
@@ -32,10 +33,12 @@ resolve_tip() {
         process.stdout.write(String(Math.max(0, tip - lookback)));
       })
       .catch((e) => {
-        process.stderr.write("[entrypoint] tip lookup failed: " + e.message + "\n");
+        // fetch quotes a URL it refuses, key included.
+        const reason = String(e.message).split(url).join("<rpc url>").replace(/[a-z]+:\/\/\S+/gi, "<rpc url>");
+        process.stderr.write("[entrypoint] tip lookup failed: " + reason + "\n");
         process.exit(1);
       });
-  ' "$rpc_url"
+  '
 }
 
 if [ "${START_BLOCK}" = "tip" ]; then
