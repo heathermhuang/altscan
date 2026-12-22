@@ -1,7 +1,6 @@
 import 'dotenv/config'
-import { dbErrorMessage, unwrapDbError } from './db'
 import { getChainConfig } from '@altscan/chain-config'
-import { getProvider } from './provider'
+import { getProvider, safeRpcError } from './provider'
 import {
   processBlock,
 } from './block-processor'
@@ -67,7 +66,7 @@ async function backfill() {
       chunk.map(n =>
         processBlock(n, provider, SKIP_LOGS).catch(err => {
           failed++
-          console.error(`[backfill] Block ${n} failed:`, dbErrorMessage(err))
+          console.error(`[backfill] Block ${n} failed:`, safeRpcError(err))
         })
       )
     )
@@ -100,6 +99,6 @@ async function backfill() {
 }
 
 backfill().catch(err => {
-  console.error('[backfill] Fatal error:', unwrapDbError(err))
+  console.error('[backfill] Fatal error:', safeRpcError(err))
   process.exit(1)
 })

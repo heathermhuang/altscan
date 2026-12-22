@@ -41,3 +41,15 @@ export function redactSecrets(text: string): string {
     .replace(URL_IN_TEXT, redactUrl)
     .replace(ORPHAN_USERINFO, '//***@')
 }
+
+/**
+ * A copy of `err` that is safe to throw where something else will log it (Next prints an error a
+ * render throws, own properties included). Message and stack are scrubbed; ethers' own properties
+ * (`info.requestUrl`, `request`, `response`) are left behind.
+ */
+export function redactError(err: unknown): Error {
+  if (!(err instanceof Error)) return new Error(redactSecrets(String(err)))
+  const safe = new Error(redactSecrets(err.message))
+  if (err.stack) safe.stack = redactSecrets(err.stack)
+  return safe
+}
