@@ -227,7 +227,7 @@ indexer's retention and disk settings.
 | `ETH_RPC_URL` | `CHAIN=eth` | Ethereum JSON-RPC endpoint, or a comma-separated list for failover |
 | `REDIS_URL` | Recommended | Redis connection string; without it, rate limits and caches are per-process |
 | `MORALIS_API_KEY` | No | Moralis API for balance and NFT enrichment |
-| `ADMIN_SECRET` | No | Bearer token for the `/api/admin/*` endpoints; unset, they refuse every request |
+| `ADMIN_SECRET` | No | Bearer token for the `/api/admin/*` endpoints, at least 32 characters; unset or shorter, they refuse every request |
 | `GA_MEASUREMENT_ID` | No | Google Analytics measurement ID; unset, no analytics script loads |
 | `BINANCE_REF_CODE` | No | Referral code for the sponsored Binance placements; unset, they never render |
 

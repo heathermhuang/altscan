@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { dbErrorMessage } from '@altscan/db'
 import { db } from '@/lib/db'
-import { isAdminRequest } from '@/lib/admin-auth'
+import { auditAdminAction, refuseNonAdmin } from '@/lib/admin-auth'
 import { sql } from 'drizzle-orm'
 
 export const dynamic = 'force-dynamic'
@@ -15,8 +15,13 @@ export const maxDuration = 300
  * Requires Authorization: Bearer <ADMIN_SECRET> header.
  */
 export async function POST(request: NextRequest) {
-  if (!isAdminRequest(request)) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const refused = await refuseNonAdmin(request)
+  if (refused) return refused
+
+  try {
+    await auditAdminAction(request, 'db-indexes')
+  } catch (err) {
+    return NextResponse.json({ error: dbErrorMessage(err) }, { status: 500 })
   }
 
   const results: Record<string, string> = {}

@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache'
 import { sql } from 'drizzle-orm'
 import { isSettingsKey, parseSetting } from '@altscan/settings-schema'
 import { db } from '@/lib/db'
-import { isAdminRequest } from '@/lib/admin-auth'
+import { refuseNonAdmin } from '@/lib/admin-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,9 +14,8 @@ export const dynamic = 'force-dynamic'
  * Body: { value, expectedVersion?, updatedBy? }
  */
 export async function PUT(request: Request, { params }: { params: Promise<{ key: string }> }) {
-  if (!isAdminRequest(request)) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  }
+  const refused = await refuseNonAdmin(request)
+  if (refused) return refused
   const { key } = await params
   if (!isSettingsKey(key)) {
     return NextResponse.json({ error: `unknown settings key: ${key}` }, { status: 404 })
