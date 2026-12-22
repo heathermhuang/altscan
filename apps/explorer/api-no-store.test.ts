@@ -7,7 +7,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match'
-// @ts-expect-error -- plain .mjs with no types
 import nextConfig from './next.config.mjs'
 
 type Rule = { source: string; headers: { key: string; value: string }[] }
@@ -21,7 +20,7 @@ const authenticatedGets = routes.filter((r) => AUTH.test(r.src) && /export async
 
 /** Cache-Control as Next applies the config: the last matching rule wins. */
 async function cacheControl(path: string): Promise<string | undefined> {
-  const rules = (await nextConfig.headers()) as Rule[]
+  const rules = (await nextConfig.headers!()) as Rule[]
   return rules.filter((r) => getPathMatch(r.source, { strict: true, removeUnnamedParams: true })(path))
     .flatMap((r) => r.headers).filter((x) => x.key.toLowerCase() === 'cache-control').at(-1)?.value
 }
