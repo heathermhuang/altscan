@@ -2,11 +2,14 @@ import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { getExplorer } from '../../../../lib/db'
 import { json } from '../../../../lib/http'
+import { canWrite } from '../../../../lib/rbac'
 import { renderApi } from '../../../../lib/upstream'
 
 export const prerender = false
 
+/** Raw Render bodies: repo, build commands, account id, commit messages. Not for viewers. */
 export const GET: APIRoute = async ({ params, locals }) => {
+  if (!canWrite(locals.member.role)) return json({ error: 'forbidden: read-only role' }, 403)
   const explorer = await getExplorer(env, params.id!, locals.member.tenantId)
   if (!explorer) return json({ error: 'unknown explorer' }, 404)
 
