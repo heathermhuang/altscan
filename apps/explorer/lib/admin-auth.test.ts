@@ -27,11 +27,25 @@ describe('isAdminRequest', () => {
   })
 
   it('accepts only the exact bearer token', async () => {
-    const isAdmin = await load('s3cret-value')
-    expect(isAdmin(req('Bearer s3cret-value'))).toBe(true)
-    expect(isAdmin(req('Bearer s3cret-valu'))).toBe(false)
-    expect(isAdmin(req('bearer s3cret-value'))).toBe(false)
-    expect(isAdmin(req('s3cret-value'))).toBe(false)
+    const isAdmin = await load('s3cret-value-that-is-long-enough')
+    expect(isAdmin(req('Bearer s3cret-value-that-is-long-enough'))).toBe(true)
+    expect(isAdmin(req('Bearer s3cret-value-that-is-long-enoug'))).toBe(false)
+    expect(isAdmin(req('bearer s3cret-value-that-is-long-enough'))).toBe(false)
+    expect(isAdmin(req('s3cret-value-that-is-long-enough'))).toBe(false)
     expect(isAdmin(req())).toBe(false)
+  })
+
+  // 2026-12-20 audit, finding 12: any non-empty secret was accepted, one character included.
+  it('refuses even the exact bearer when ADMIN_SECRET is under 32 characters, and says why once', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const weak of ['x', 'password1', 'a'.repeat(31)]) {
+      error.mockClear()
+      const isAdmin = await load(weak)
+      expect(isAdmin(req(`Bearer ${weak}`)), `length ${weak.length}`).toBe(false)
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(String(error.mock.calls[0])).not.toContain(`"${weak}"`)
+    }
+    error.mockRestore()
+    expect((await load('a'.repeat(32)))(req(`Bearer ${'a'.repeat(32)}`))).toBe(true)
   })
 })

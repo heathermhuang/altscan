@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { AD_PLACEMENTS, SETTINGS_KEYS } from '@altscan/settings-schema'
 import { db, schema } from '@/lib/db'
-import { isAdminRequest } from '@/lib/admin-auth'
+import { refuseNonAdmin } from '@/lib/admin-auth'
 import { chainConfig } from '@/lib/chain'
 import { DEFAULT_QUICK_LINKS, envBinanceRefCode, resolveRpc, rpcHosts } from '@/lib/settings-defaults'
 
@@ -20,9 +20,8 @@ export const dynamic = 'force-dynamic'
  * its editor from this payload (keys, adPlacements, defaults for diffing).
  */
 export async function GET(request: Request) {
-  if (!isAdminRequest(request)) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  }
+  const refused = await refuseNonAdmin(request)
+  if (refused) return refused
 
   let rows: (typeof schema.explorerSettings.$inferSelect)[] = []
   let warning: string | undefined

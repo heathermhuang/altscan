@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { dbErrorMessage } from '@altscan/db'
 import { db } from '@/lib/db'
-import { isAdminRequest } from '@/lib/admin-auth'
+import { auditAdminAction, refuseNonAdmin } from '@/lib/admin-auth'
 import { sql } from 'drizzle-orm'
 
 export const dynamic = 'force-dynamic'
@@ -19,9 +19,8 @@ export const maxDuration = 300 // allow up to 5 min for large deletes
  *   ?vacuum=full     — run VACUUM FULL instead of plain VACUUM (reclaims disk to OS, but locks table)
  */
 export async function POST(request: NextRequest) {
-  if (!isAdminRequest(request)) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  }
+  const refused = await refuseNonAdmin(request)
+  if (refused) return refused
 
   const dry = request.nextUrl.searchParams.get('dry') === 'true'
   const days = parseInt(request.nextUrl.searchParams.get('days') ?? '7', 10)
@@ -83,6 +82,8 @@ export async function POST(request: NextRequest) {
       results.mode = 'dry-run'
       return NextResponse.json(results)
     }
+
+    await auditAdminAction(request, 'db-prune', { days, vacuum: vacuumMode })
 
     // 2. Bulk delete in order: token_transfers → transactions → blocks (FK order)
     //    Each wrapped in try/catch so one failure doesn't abort the rest.
