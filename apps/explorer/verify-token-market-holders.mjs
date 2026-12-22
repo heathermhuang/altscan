@@ -97,6 +97,11 @@ console.log('3. market-data pure helpers')
     if (known) return known
     return dexId.split(/[-_]/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ')
   }
+  const dexPageUrl = (raw) => {
+    if (typeof raw !== 'string' || !URL.canParse(raw)) return null
+    const url = new URL(raw)
+    return url.origin === 'https://dexscreener.com' ? url.href : null
+  }
   const buildMarketData = (pair, cg) => ({
     priceUsd: num(pair.priceUsd),
     priceChange24h: num(pair.priceChange?.h24),
@@ -105,7 +110,7 @@ console.log('3. market-data pure helpers')
     fdv: num(pair.fdv),
     marketCap: cg?.marketCap ?? num(pair.marketCap),
     circulatingSupply: cg?.circulatingSupply ?? null,
-    dexUrl: pair.url ?? null,
+    dexUrl: dexPageUrl(pair.url),
     pairLabel: `${pair.baseToken?.symbol}/${pair.quoteToken?.symbol} pair${pair.dexId ? ` on ${dexName(pair.dexId)}` : ''}`,
     source: cg ? 'dexscreener+coingecko' : 'dexscreener',
   })
@@ -126,6 +131,8 @@ console.log('3. market-data pure helpers')
   eq(md.marketCap, 12345, '3.coingecko marketCap overrides')
   eq(md.circulatingSupply, 678, '3.coingecko circulating supply')
   eq(md.pairLabel, 'AAA/USDT pair on PancakeSwap', '3.pairLabel composed')
+  eq(md.dexUrl, null, '3.dexUrl dropped when not a DexScreener page')
+  eq(buildMarketData({ ...best, url: 'https://dexscreener.com/bsc/0xabc' }, null).dexUrl, 'https://dexscreener.com/bsc/0xabc', '3.dexUrl kept on dexscreener.com')
   eq(md.source, 'dexscreener+coingecko', '3.source reflects cg')
   eq(buildMarketData(best, null).source, 'dexscreener', '3.source dex-only when no cg')
   eq(buildMarketData(best, null).marketCap, null, '3.no marketCap when absent both')
