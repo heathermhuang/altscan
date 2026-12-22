@@ -99,6 +99,18 @@ describe('POST /api/v1/webhooks caps across owners', () => {
     expect(h.inserted).toEqual([])
   })
 
+  // 2026-12-20 audit, finding 22: `host.` is the same host written fully qualified, and had a count of its own.
+  it.each([
+    ['the new URL', 'https://sink.example.cn/r', 'https://sink.example.cn./another'],
+    ['the active ones', 'https://sink.example.cn./r', 'https://sink.example.cn/another'],
+  ])('counts a hostname with a trailing dot as the same host: %s', async (_name, existing, url) => {
+    h.selects.push([], active(5, () => existing))
+    const res = await post(undefined, url)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/Maximum 5 active webhooks per URL host/)
+    expect(h.inserted).toEqual([])
+  })
+
   it('accepts below both caps, and takes the global lock after the owner lock', async () => {
     h.selects.push([], [...active(4, () => 'https://sink.example.cn/r'), ...active(90)])
     expect((await post(undefined, 'https://sink.example.cn/x')).status).toBe(201)

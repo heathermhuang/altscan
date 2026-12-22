@@ -23,9 +23,14 @@ const WEBHOOK_GLOBAL_MAX = positiveIntEnv('WEBHOOK_GLOBAL_MAX', 100)
 const WEBHOOK_MAX_PER_HOST = positiveIntEnv('WEBHOOK_MAX_PER_HOST', 5)
 const WEBHOOK_URL_MAX = 2048
 
-/** The URL's hostname as the registration check reads it, or null when it does not parse. */
+/** The hostname the per-host cap counts by. A trailing dot (`example.org.`) is the same host, written fully qualified. */
+function hostKey(url: URL): string {
+  return url.hostname.toLowerCase().replace(/\.$/, '')
+}
+
+/** hostKey of a stored URL, or null when it does not parse. */
 function hostOf(url: string): string | null {
-  try { return new URL(url).hostname.toLowerCase() } catch { return null }
+  try { return hostKey(new URL(url)) } catch { return null }
 }
 
 // GET: list webhooks for an owner — requires X-API-Key matching ownerAddress
@@ -99,7 +104,7 @@ export async function POST(request: Request) {
   if (parsedUrl.port !== '') {
     return NextResponse.json({ error: 'Webhook URL must use the default HTTPS port (443)' }, { status: 400 })
   }
-  const hostname = parsedUrl.hostname.toLowerCase()
+  const hostname = hostKey(parsedUrl)
   // Block internal/private networks — prevents SSRF against internal services
   const blockedHosts = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|0\.0\.0\.0|169\.254\.|::1|fc00:|fe80:|0x|%)/
   if (blockedHosts.test(hostname)) {
