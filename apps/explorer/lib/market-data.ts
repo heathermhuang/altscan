@@ -7,7 +7,7 @@
  * cache (shared via Redis) with negative caching, under the page's ISR(300s) + withTimeout.
  * Mirrors the keyless goplus.ts client; KV layer mirrors moralis.ts.
  *
- * The pure helpers (pickBestPair, dexName, buildMarketData) are kept byte-for-byte identical to
+ * The pure helpers (pickBestPair, dexName, dexPageUrl, buildMarketData) are kept byte-for-byte identical to
  * verify-token-market-holders.mjs section 3 — that case table is their contract.
  */
 import { chainConfig } from './chain'
@@ -82,6 +82,16 @@ export function dexName(dexId: string): string {
 }
 
 /**
+ * The pair's page, only when it is an https page on dexscreener.com itself: the token page links to it,
+ * and the API could send any string. Pure — keep body identical to the .mjs.
+ */
+export function dexPageUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !URL.canParse(raw)) return null
+  const url = new URL(raw)
+  return url.origin === 'https://dexscreener.com' ? url.href : null
+}
+
+/**
  * Combine a DexScreener pair + optional CoinGecko enrichment into the card model.
  * Pure — keep body identical to the .mjs.
  */
@@ -98,7 +108,7 @@ export function buildMarketData(pair: DexPair, cg: CoinGeckoMarket | null): Toke
     fdv: num(pair.fdv),
     marketCap: cg?.marketCap ?? num(pair.marketCap),
     circulatingSupply: cg?.circulatingSupply ?? null,
-    dexUrl: pair.url ?? null,
+    dexUrl: dexPageUrl(pair.url),
     pairLabel: `${pair.baseToken?.symbol}/${pair.quoteToken?.symbol} pair${pair.dexId ? ` on ${dexName(pair.dexId)}` : ''}`,
     source: cg ? 'dexscreener+coingecko' : 'dexscreener',
   }

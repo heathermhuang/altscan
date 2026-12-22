@@ -42,3 +42,29 @@ describe('market pair label', () => {
     expect(kv.keys).toEqual(['market:v2:bnb:0xabc'])
   })
 })
+
+// 2026-12-20 audit, finding 7: the page links to pair.url, which is whatever the DexScreener API sent.
+describe('market pair link', () => {
+  const dexUrl = (url: unknown) => buildMarketData({ ...pair('pancakeswap'), url: url as string }, null).dexUrl
+
+  it('keeps a DexScreener page', () => {
+    expect(dexUrl('https://dexscreener.com/bsc/0xabc')).toBe('https://dexscreener.com/bsc/0xabc')
+  })
+
+  it.each([
+    ['a script', 'javascript:alert(1)'],
+    ['a data document', 'data:text/html,<script>1</script>'],
+    ['plain http', 'http://dexscreener.com/bsc/0xabc'],
+    ['another site', 'https://evil.example/bsc/0xabc'],
+    ['a lookalike suffix', 'https://dexscreener.com.evil.example/bsc/0xabc'],
+    ['a lookalike prefix', 'https://evildexscreener.com/bsc/0xabc'],
+    ['the name as a username', 'https://dexscreener.com@evil.example/bsc/0xabc'],
+    ['another port', 'https://dexscreener.com:8443/bsc/0xabc'],
+    ['a relative path', '/bsc/0xabc'],
+    ['an empty string', ''],
+    ['a missing value', undefined],
+    ['a value that is not a string', { href: 'https://dexscreener.com/' }],
+  ])('drops %s', (_name, url) => {
+    expect(dexUrl(url)).toBeNull()
+  })
+})
