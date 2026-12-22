@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { chainConfig } from '@/lib/chain'
+import { KEY_REQUEST_TITLE } from '@/lib/key-request'
 import { oauthConfig } from '@/lib/oauth'
 import { IP_REQUESTS_PER_MINUTE, KEY_REQUESTS_PER_MINUTE, OAUTH_MINT_REQUESTS_PER_MINUTE, TOKEN_REQUESTS_PER_MINUTE } from '@/lib/api-limits'
 
@@ -100,12 +101,12 @@ There is no account, email or identity provider. You prove control of an EVM add
 Sign this exact string: three lines joined by \`\\n\`, the address in lowercase, the timestamp in Unix milliseconds.
 
 \`\`\`text
-BNBScan API Key Request
+${KEY_REQUEST_TITLE}
 Address: 0xyouraddress
 Timestamp: 1760000000000
 \`\`\`
 
-The first line is the same on every Altscan explorer.
+The first line names this site. Each Altscan explorer has its own, so a signature made for one does not work on another.
 
 ### Step 2: register
 

@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/Badge'
 import { CodeBlock } from '@/components/ui/CodeBlock'
 import type { Metadata } from 'next'
 import { IP_REQUESTS_PER_MINUTE, KEY_REQUESTS_PER_MINUTE } from '@/lib/api-limits'
+import { KEY_REQUEST_TITLE } from '@/lib/key-request'
 
 export const revalidate = false
 
@@ -75,13 +76,13 @@ export default function DeveloperPage() {
               <h3 className="mb-2 text-sm font-semibold text-ink">Get an API Key</h3>
               <CodeBlock label="Get an API Key">{`# Step 1 — sign a message with your wallet to prove ownership
 # Message format (sign this exact string with eth_sign or personal_sign):
-#   BNBScan API Key Request
+#   ${KEY_REQUEST_TITLE}
 #   Address: 0xyouraddress
 #   Timestamp: <unix ms>
 #
 # Example using ethers.js:
 #   const ts = Date.now()
-#   const msg = \`BNBScan API Key Request\\nAddress: \${addr.toLowerCase()}\\nTimestamp: \${ts}\`
+#   const msg = \`${KEY_REQUEST_TITLE}\\nAddress: \${addr.toLowerCase()}\\nTimestamp: \${ts}\`
 #   const sig = await signer.signMessage(msg)
 
 # Step 2 — submit the signed request

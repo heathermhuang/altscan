@@ -3,7 +3,7 @@ import { db, schema } from '@/lib/db'
 import { eq } from 'drizzle-orm'
 import { authFailure, authRequest, requireApiKeyOwner } from '@/lib/api-auth'
 import { checkIpRateLimit, checkRateLimit, clientIpBucket, rateLimitResponse } from '@/lib/api-rate-limit'
-import { keyRequestTimestampError } from '@/lib/key-request'
+import { KEY_REQUEST_TITLE, keyRequestTimestampError } from '@/lib/key-request'
 import { mintApiKey } from '@/lib/api-key-mint'
 import crypto from 'crypto'
 import { verifyMessage } from 'ethers'
@@ -25,7 +25,7 @@ const LABEL_MAX = 255
 
 /** Message the client must sign: deterministic and timestamped; reusable only inside the skew window. */
 function expectedMessage(ownerAddress: string, timestamp: number): string {
-  return `BNBScan API Key Request\nAddress: ${ownerAddress.toLowerCase()}\nTimestamp: ${timestamp}`
+  return `${KEY_REQUEST_TITLE}\nAddress: ${ownerAddress.toLowerCase()}\nTimestamp: ${timestamp}`
 }
 
 // GET: list keys for an address (requires API key ownership)
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
   try {
     const signer = verifyMessage(message, signature)
     if (signer.toLowerCase() !== ownerAddress.toLowerCase()) {
-      return NextResponse.json({ error: 'Signature does not match ownerAddress' }, { status: 403 })
+      return NextResponse.json({ error: `Signature does not match ownerAddress. The signed message must start with "${KEY_REQUEST_TITLE}"` }, { status: 403 })
     }
   } catch {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
