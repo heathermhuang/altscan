@@ -6,6 +6,7 @@ import { CodeBlock } from '@/components/ui/CodeBlock'
 import type { Metadata } from 'next'
 import { ETHERSCAN_MAX_OFFSET, ETHERSCAN_MAX_WINDOW, IP_REQUESTS_PER_MINUTE, KEY_REQUESTS_PER_MINUTE, LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT, QUERY_DEFAULT_LIMIT, QUERY_MAX_LIMIT, QUERY_MAX_OFFSET, VERIFY_REQUESTS_PER_MINUTE } from '@/lib/api-limits'
 import { ETHERSCAN_ACTIONS } from '@/lib/etherscan-actions'
+import { KEY_REQUEST_TITLE } from '@/lib/key-request'
 import { WATCH_MAX_ADDRESSES } from '@/lib/watch-addresses'
 
 export const revalidate = false
@@ -361,7 +362,7 @@ const endpoints: Endpoint[] = [
     description: 'Generate a new API key linked to your address. The full key is shown once — save it immediately. Use the X-API-Key header to authenticate requests.',
     params: [
       { name: 'ownerAddress', type: 'string', required: true, description: 'Your address (0x-prefixed)' },
-      { name: 'signature', type: 'string', required: true, description: 'Wallet signature (personal_sign) of "BNBScan API Key Request\\nAddress: <ownerAddress, lowercase>\\nTimestamp: <timestamp>"' },
+      { name: 'signature', type: 'string', required: true, description: `Wallet signature (personal_sign) of "${KEY_REQUEST_TITLE}\\nAddress: <ownerAddress, lowercase>\\nTimestamp: <timestamp>"` },
       { name: 'timestamp', type: 'number', required: true, description: 'Unix time in milliseconds, within 5 minutes of the server clock' },
       { name: 'label', type: 'string', required: false, description: 'Human-readable label for this key, up to 255 characters' },
     ],

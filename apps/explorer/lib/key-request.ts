@@ -1,3 +1,11 @@
+import { chainConfig } from './chain'
+
+/**
+ * First line of the message a wallet signs for an API key. It names the site, so a signature given to one explorer
+ * cannot mint a key on another. The route verifies it; auth.md, /developer and /api-docs print it.
+ */
+export const KEY_REQUEST_TITLE = `${chainConfig.brandName} API Key Request`
+
 /** Signatures are accepted within 5 minutes of the server clock, in either direction, for clock skew. */
 export const SIG_MAX_SKEW_MS = 5 * 60 * 1000
 
