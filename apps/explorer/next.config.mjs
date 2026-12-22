@@ -49,6 +49,12 @@ const nextConfig = {
           { key: 'Content-Security-Policy', value: `default-src 'self'; script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://www.googletagmanager.com https://www.google-analytics.com https://tagmanager.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.coincap.io https://api.coingecko.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net https://*.google.com https://*.google.com.hk https://*.doubleclick.net wss:; frame-ancestors 'none'` },
         ],
       },
+      // Routes that answer differently for a credential: never kept by a shared cache. Set here rather than in each
+      // handler so it also covers their 401, 429 and 500 answers. api-no-store.test.ts finds any route missing from it.
+      ...['/api/admin/:path*', '/api/health', '/api/v1/:area(keys|webhooks|watch)/:path*'].map((source) => ({
+        source,
+        headers: [{ key: 'Cache-Control', value: 'no-store' }],
+      })),
     ]
   },
 }
