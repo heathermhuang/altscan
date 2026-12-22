@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
 
-// Only paths that never reach the database are exercised (unsupported, malformed ids).
-vi.mock('@/lib/db', () => ({ db: {}, schema: {} }))
+// The database is faked: h.rows is what the one block or transaction lookup finds.
+const h = vi.hoisted(() => ({ rows: [] as unknown[] }))
+vi.mock('@/lib/db', () => ({
+  db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => h.rows }) }) }) },
+  schema: { blocks: {}, transactions: {} },
+}))
 
 import { GET } from '@/app/md/[[...slug]]/route'
 
@@ -93,5 +97,38 @@ describe('/md cache headers', () => {
     const negotiated = await headers('_negotiated', ...slug)
     expect(negotiated.cache).toBe('private, no-store')
     expect({ status: negotiated.status, body: negotiated.body }).toEqual({ status: direct.status, body: direct.body })
+  })
+})
+
+// 2026-12-20 audit, finding 25: a block at the tip can still be replaced by a reorg, but it was marked immutable for a
+// year, so a cache could keep the replaced version.
+describe('/md cache time by block age', () => {
+  const HASH = '0x' + 'a'.repeat(64)
+  const addr = '0x' + '1'.repeat(40)
+  const block = (timestamp: Date) => ({
+    number: 100, hash: HASH, parentHash: HASH, timestamp, miner: addr, txCount: 1, gasUsed: 1n, gasLimit: 2n, size: 1, baseFeePerGas: null,
+  })
+  const tx = (timestamp: Date) => ({
+    hash: HASH, blockNumber: 100, timestamp, fromAddress: addr, toAddress: null, value: '0', gasPrice: '1', gas: 1n, gasUsed: 1n,
+    status: true, nonce: 0, txIndex: 0, methodId: null, txType: 2,
+  })
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000)
+  const cacheOf = async (...slug: string[]) => {
+    const res = await GET({} as NextRequest, { params: Promise.resolve({ slug }) })
+    expect(res.status).toBe(200)
+    return res.headers.get('cache-control')
+  }
+  beforeEach(() => { h.rows = [] })
+
+  it.each([
+    ['block', block, ['blocks', '100']],
+    ['transaction', tx, ['tx', HASH]],
+  ] as const)('%s: a minute while recent, a year once settled', async (_name, row, slug) => {
+    h.rows = [row(minutesAgo(0))]
+    expect(await cacheOf(...slug)).toBe('public, max-age=60')
+    h.rows = [row(minutesAgo(9))]
+    expect(await cacheOf(...slug)).toBe('public, max-age=60')
+    h.rows = [row(minutesAgo(11))]
+    expect(await cacheOf(...slug)).toBe('public, max-age=31536000, immutable')
   })
 })
