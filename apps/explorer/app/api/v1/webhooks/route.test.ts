@@ -164,3 +164,39 @@ describe('POST /api/v1/webhooks sealing', () => {
     expect(row.secretEnc).toBeUndefined()
   })
 })
+
+// 2026-12-20 audit, finding 28: a broken body answered 500, and the stored URL had no length limit.
+describe('POST /api/v1/webhooks body', () => {
+  beforeEach(() => { h.inserted.length = 0; h.selects.length = 0; h.locks.length = 0 })
+  const raw = async (body: string) => {
+    const { POST } = await import('@/app/api/v1/webhooks/route')
+    return POST(new Request('http://x/api/v1/webhooks', { method: 'POST', body }))
+  }
+  const base = 'https://hooks.example.com/'
+  const urlOf = (length: number) => base + 'x'.repeat(length - base.length)
+
+  it.each(['{not json', '', 'null', '[]'])('answers 400 to %j', async (body) => {
+    const res = await raw(body)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Invalid JSON body')
+  })
+
+  it('refuses a URL over 2048 characters and accepts one of exactly 2048', async () => {
+    const res = await post(undefined, urlOf(2049))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/at most 2048 characters/)
+    expect(h.inserted).toEqual([])
+    expect((await post(undefined, urlOf(2048))).status).toBe(201)
+  })
+
+  it.each([
+    ['url', { url: [urlOf(40)] }],
+    ['url with a NUL, which Postgres text refuses', { url: base + 'a\0b' }],
+    ['ownerAddress', { ownerAddress: [OWNER] }],
+    ['watchAddress', { watchAddress: [OWNER] }],
+    ['falsy watchAddress', { watchAddress: 0 }],
+  ])('answers 400 to a bad %s', async (_name, bad) => {
+    expect((await raw(JSON.stringify({ ownerAddress: OWNER, url: urlOf(40), ...bad }))).status).toBe(400)
+    expect(h.inserted).toEqual([])
+  })
+})

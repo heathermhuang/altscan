@@ -9,6 +9,7 @@ import crypto from 'crypto'
 import { chainConfig } from '@/lib/chain'
 import { isHexAddress, isLowerHexAddress } from '@/lib/hex'
 import { positiveIntEnv } from '@/lib/env'
+import { readJsonObject } from '@/lib/json-body'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,6 +21,7 @@ export const dynamic = 'force-dynamic'
  */
 const WEBHOOK_GLOBAL_MAX = positiveIntEnv('WEBHOOK_GLOBAL_MAX', 100)
 const WEBHOOK_MAX_PER_HOST = positiveIntEnv('WEBHOOK_MAX_PER_HOST', 5)
+const WEBHOOK_URL_MAX = 2048
 
 /** The URL's hostname as the registration check reads it, or null when it does not parse. */
 function hostOf(url: string): string | null {
@@ -59,16 +61,11 @@ export async function POST(request: Request) {
   const auth = await authRequest(request)
   if (!auth.ok) return authFailure(auth)
 
-  const body = await request.json() as {
-    ownerAddress: string
-    url: string
-    watchAddress?: string
-    eventTypes?: string[]
-  }
-
+  const body = await readJsonObject(request)
+  if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   const { ownerAddress, url, watchAddress, eventTypes } = body
 
-  if (!ownerAddress || !isHexAddress(ownerAddress)) {
+  if (typeof ownerAddress !== 'string' || !isHexAddress(ownerAddress)) {
     return NextResponse.json({ error: 'Invalid ownerAddress' }, { status: 400 })
   }
 
@@ -79,6 +76,13 @@ export async function POST(request: Request) {
   // Parse and validate URL — block localhost + private IPs (SSRF protection)
   if (!url) {
     return NextResponse.json({ error: 'url is required' }, { status: 400 })
+  }
+  if (typeof url !== 'string' || url.length > WEBHOOK_URL_MAX) {
+    return NextResponse.json({ error: `url must be a string of at most ${WEBHOOK_URL_MAX} characters` }, { status: 400 })
+  }
+  // The URL parser accepts a NUL by encoding it, but the raw string is what gets stored, and Postgres text refuses one.
+  if (url.includes('\0')) {
+    return NextResponse.json({ error: 'Invalid URL format' }, { status: 400 })
   }
   let parsedUrl: URL
   try {
@@ -106,7 +110,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Webhook URL must use a domain name, not an IP address' }, { status: 400 })
   }
 
-  if (watchAddress && !isHexAddress(watchAddress)) {
+  if (watchAddress !== undefined && watchAddress !== null
+      && (typeof watchAddress !== 'string' || (watchAddress !== '' && !isHexAddress(watchAddress)))) {
     return NextResponse.json({ error: 'Invalid watchAddress' }, { status: 400 })
   }
 

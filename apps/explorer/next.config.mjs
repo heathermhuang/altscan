@@ -46,7 +46,14 @@ const nextConfig = {
           { key: 'X-DNS-Prefetch-Control', value: 'on' },
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-          { key: 'Content-Security-Policy', value: `default-src 'self'; script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://www.googletagmanager.com https://www.google-analytics.com https://tagmanager.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.coincap.io https://api.coingecko.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net https://*.google.com https://*.google.com.hk https://*.doubleclick.net wss:; frame-ancestors 'none'` },
+        ],
+      },
+      // Next drops a route's own header when one is set here, so /oauth/authorize is left out: that page sends a stricter
+      // policy, whose form-action also names the client's site its form redirects to. 'self' alone blocks the sign-in.
+      {
+        source: '/:path((?!oauth/authorize$).*)',
+        headers: [
+          { key: 'Content-Security-Policy', value: `default-src 'self'; script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://www.googletagmanager.com https://www.google-analytics.com https://tagmanager.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.coincap.io https://api.coingecko.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net https://*.google.com https://*.google.com.hk https://*.doubleclick.net wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` },
         ],
       },
       // Routes that answer differently for a credential: never kept by a shared cache. Set here rather than in each

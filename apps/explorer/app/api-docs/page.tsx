@@ -254,7 +254,7 @@ const endpoints: Endpoint[] = [
     description: `Register a new webhook. Returns a one-time secret for verifying incoming webhook signatures (HMAC-SHA256, keyed with sha256(secret) in hex). ${chainConfig.brandName} will POST events to your URL with an X-BNBScan-Signature header. Delivery is best-effort: one POST per block with matching transactions, sent at most once, before the block is final, and not withdrawn if a reorg drops it.`,
     params: [
       { name: 'ownerAddress', type: 'string', required: true, description: 'Your address (0x-prefixed)' },
-      { name: 'url', type: 'string', required: true, description: 'Your HTTPS endpoint to receive events' },
+      { name: 'url', type: 'string', required: true, description: 'Your HTTPS endpoint to receive events, up to 2048 characters' },
       { name: 'watchAddress', type: 'string', required: false, description: 'Address to watch for events' },
       { name: 'eventTypes', type: 'string[]', required: false, description: 'Event types (default: ["tx"]). Only "tx" events are delivered, so the list must include "tx" (400 otherwise). Any other value, such as "token_transfer" or "new_block", is not stored and is returned in ignoredEventTypes.' },
     ],
@@ -363,7 +363,7 @@ const endpoints: Endpoint[] = [
       { name: 'ownerAddress', type: 'string', required: true, description: 'Your address (0x-prefixed)' },
       { name: 'signature', type: 'string', required: true, description: 'Wallet signature (personal_sign) of "BNBScan API Key Request\\nAddress: <ownerAddress, lowercase>\\nTimestamp: <timestamp>"' },
       { name: 'timestamp', type: 'number', required: true, description: 'Unix time in milliseconds, within 5 minutes of the server clock' },
-      { name: 'label', type: 'string', required: false, description: 'Human-readable label for this key' },
+      { name: 'label', type: 'string', required: false, description: 'Human-readable label for this key, up to 255 characters' },
     ],
     exampleResponse: JSON.stringify(
       {
