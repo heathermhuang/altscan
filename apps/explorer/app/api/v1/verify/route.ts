@@ -5,6 +5,21 @@ import { triggerSourcifyVerification } from '@/lib/verifier'
 import { chainConfig } from '@/lib/chain'
 import { isHexAddress } from '@/lib/hex'
 import { VERIFY_REQUESTS_PER_MINUTE } from '@/lib/api-limits'
+import { classifyCode } from '@/lib/contract-status'
+import { swallow } from '@/lib/observability'
+import { getWebProvider } from '@/lib/rpc'
+import { withTimeout } from '@/lib/with-timeout'
+
+/** The contract's code on the chain, or null when the node did not give any. */
+async function readCode(address: string): Promise<string | null> {
+  try {
+    const code = await withTimeout(getWebProvider().then((p) => p.getCode(address)), 5000, 'code')
+    return classifyCode(code) === 'code' ? code : null
+  } catch (e) {
+    swallow('verify/code', e)
+    return null
+  }
+}
 
 export async function POST(request: Request) {
   // Tighter rate limit for write operations — 10 per minute per IP. Own `verify:`
@@ -44,6 +59,17 @@ export async function POST(request: Request) {
   const result = await triggerSourcifyVerification(address, chainConfig)
 
   if (result.success) {
+    const code = await readCode(address.toLowerCase())
+    // What this answer has. A part Sourcify left out, or sent over the size cap, is null: a contract verified before
+    // keeps the one it has, since anyone can ask for it to be verified again.
+    const found = Object.fromEntries(Object.entries({
+      bytecode: code,
+      compilerVersion: result.compilerVersion,
+      // Without these the page's Code and Read views stayed empty after a successful verification.
+      abi: result.abi,
+      sourceCode: result.sourceCode,
+      contractName: result.contractName,
+    }).filter(([, value]) => value != null))
     try {
       await db
         .insert(schema.contracts)
@@ -53,10 +79,9 @@ export async function POST(request: Request) {
           // input — so persisting the caller's casing wrote a row nothing could
           // find, and the address page showed a verified contract as Unverified.
           address: address.toLowerCase(),
-          bytecode: '0x',
+          bytecode: code ?? '0x',
           verifySource: 'sourcify',
           compilerVersion: result.compilerVersion ?? null,
-          // Without these the page's Code and Read views stayed empty after a successful verification.
           abi: result.abi ?? null,
           sourceCode: result.sourceCode ?? null,
           contractName: result.contractName ?? null,
@@ -65,11 +90,8 @@ export async function POST(request: Request) {
         .onConflictDoUpdate({
           target: schema.contracts.address,
           set: {
+            ...found,
             verifySource: 'sourcify',
-            compilerVersion: result.compilerVersion ?? null,
-            abi: result.abi ?? null,
-            sourceCode: result.sourceCode ?? null,
-            contractName: result.contractName ?? null,
             verifiedAt: new Date(),
           },
         })
