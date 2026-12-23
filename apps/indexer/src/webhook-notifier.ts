@@ -16,6 +16,8 @@ type WebhookPayload = {
   event: 'tx' | 'token_transfer' | 'new_block'
   timestamp: string
   blockNumber?: number
+  /** Which block at that height: a reorg can replace it after this was sent, and the replacement notifies again. */
+  blockHash?: string
   /** EIP-155 chain id. Both chains' webhooks sign and post identically, so a consumer registered on both needs this to tell them apart. */
   chainId?: number
   count?: number
@@ -287,6 +289,7 @@ async function notifyBlock(txs: NotifyTx[], blockNumber: number, timestamp: Date
       event: 'tx',
       timestamp: timestamp.toISOString(),
       blockNumber,
+      blockHash,
       chainId: getChainConfig().chainId,
       count: relevantTxs.length,
       data: relevantTxs.map((tx) => ({

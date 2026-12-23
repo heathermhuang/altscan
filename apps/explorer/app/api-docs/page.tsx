@@ -252,7 +252,7 @@ const endpoints: Endpoint[] = [
   {
     method: 'POST',
     path: '/api/v1/webhooks',
-    description: `Register a new webhook. Returns a one-time secret for verifying incoming webhook signatures (HMAC-SHA256, keyed with sha256(secret) in hex). ${chainConfig.brandName} will POST events to your URL with an X-BNBScan-Signature header. Delivery is best-effort: one POST per block with matching transactions, sent at most once, before the block is final, and not withdrawn if a reorg drops it.`,
+    description: `Register a new webhook. Returns a one-time secret for verifying incoming webhook signatures (HMAC-SHA256, keyed with sha256(secret) in hex). ${chainConfig.brandName} will POST events to your URL with an X-BNBScan-Signature header. Delivery is best-effort: one POST per block with matching transactions, sent at most once, before the block is final, and not withdrawn if a reorg drops it. The payload's blockHash names the exact block: if the chain has a different hash at that blockNumber later, the block was replaced.`,
     params: [
       { name: 'ownerAddress', type: 'string', required: true, description: 'Your address (0x-prefixed)' },
       { name: 'url', type: 'string', required: true, description: 'Your HTTPS endpoint to receive events, up to 2048 characters' },
