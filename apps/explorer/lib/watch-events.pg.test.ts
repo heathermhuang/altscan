@@ -13,9 +13,10 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
+import { BSC } from '@altscan/chain-config'
 import { getDb, type Db } from '@altscan/db'
 import { END_OF_BLOCK, NO_ITEM, decodeWatchCursor, encodeWatchCursor } from './watch-cursor'
-import { WATCH_REWIND_BLOCKS, readWatchEvents, type WatchFeed } from './watch-events'
+import { readWatchEvents, type WatchFeed } from './watch-events'
 import { WATCH_MAX_ADDRESSES, addWatchAddresses, listWatchAddresses, removeWatchAddress } from './watch-addresses'
 
 const ENV = 'WATCH_EVENTS_TEST_PG_URL'
@@ -222,15 +223,16 @@ describe.skipIf(!PG_URL)('wallet watch — against a real Postgres', () => {
       expect(await readWatchEvents(db, OWNER, decodeWatchCursor(at(5)), 100)).toEqual({ status: 'gone', oldestAvailableBlock: 10 })
     })
 
-    it('rewinds when the cursor\'s block was replaced by a reorg', async () => {
+    it('covers the deepest reorg the indexer rolls back when the cursor\'s block was replaced', async () => {
       await seedBlocks(1, 30)
       await durable(30)
       const cursor = at(20)
-      await db.execute(sql`UPDATE blocks SET hash = ${hashOf(20, 1)} WHERE number = 20`)
-      await tokenTx(1, 20 - WATCH_REWIND_BLOCKS + 3, 0, X, A, '1')
+      const oldest = 20 - BSC.reorgDepth + 1   // blocks oldest..20 were all replaced
+      for (let n = oldest; n <= 20; n++) await db.execute(sql`UPDATE blocks SET hash = ${hashOf(n, 1)} WHERE number = ${n}`)
+      await tokenTx(1, oldest, 0, X, A, '1')
       const page = ok(await readWatchEvents(db, OWNER, decodeWatchCursor(cursor), 100))
       expect(page.rewound).toBe(true)
-      expect(page.events.map((e) => e.blockNumber)).toEqual([20 - WATCH_REWIND_BLOCKS + 3])
+      expect(page.events.map((e) => e.blockNumber)).toEqual([oldest])
     })
   })
 })
