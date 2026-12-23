@@ -216,6 +216,6 @@ export async function POST(request: Request) {
     secret: rawSecret,
     eventTypes: sanitizedEvents,
     ignoredEventTypes: resolved.ignoredEventTypes,
-    message: `Webhook created. Keep the secret — it will not be shown again. ${chainConfig.brandName} sends ONE POST per block with an X-BNBScan-Signature header (HMAC-SHA256 of the raw JSON body using sha256(yourSecret) as the HMAC key). The body batches matching transactions: { event, timestamp, blockNumber, chainId, count, data: [ { hash, blockNumber, from, to, value }, ... ] }.`,
+    message: `Webhook created. Keep the secret — it will not be shown again. ${chainConfig.brandName} sends ONE POST per block with an X-BNBScan-Signature header (HMAC-SHA256 of the raw JSON body using sha256(yourSecret) as the HMAC key). The body batches matching transactions: { event, timestamp, blockNumber, blockHash, chainId, count, data: [ { hash, blockNumber, from, to, value }, ... ] }.`,
   }, { status: 201 })
 }

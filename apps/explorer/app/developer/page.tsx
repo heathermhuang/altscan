@@ -147,7 +147,8 @@ curl "${BASE_URL}/api/v1/keys?owner=0xYourAddress" \\
             </p>
             <p className="text-ink2">
               Delivery is best-effort: one POST per block with matching transactions, sent at most once, before the
-              block is final, and not withdrawn if a reorg later drops it. Only <code>tx</code> events are sent today.
+              block is final, and not withdrawn if a reorg later drops it. To check, compare <code>blockHash</code> with
+              the hash the chain has at that height. Only <code>tx</code> events are sent today.
             </p>
 
             <div>
@@ -177,6 +178,7 @@ curl "${BASE_URL}/api/v1/keys?owner=0xYourAddress" \\
   "event": "tx",
   "timestamp": "2024-01-01T00:00:00.000Z",
   "blockNumber": 42000000,
+  "blockHash": "0xdef...",
   "chainId": 56,
   "count": 1,
   "data": [

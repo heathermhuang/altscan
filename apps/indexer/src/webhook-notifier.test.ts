@@ -79,9 +79,14 @@ describe('notifyWebhooks payload', () => {
     expect((await deliveredBody()).chainId).toBe(1)
   })
 
+  // A webhook goes out before its block is final. The number alone cannot tell the block from the one that replaces it.
+  it('carries the hash of the block the transactions are in', async () => {
+    expect((await deliveredBody()).blockHash).toBe('0x42')
+  })
+
   it('keeps every existing field', async () => {
     const body = await deliveredBody()
-    expect(Object.keys(body).sort()).toEqual(['blockNumber', 'chainId', 'count', 'data', 'event', 'timestamp'])
+    expect(Object.keys(body).sort()).toEqual(['blockHash', 'blockNumber', 'chainId', 'count', 'data', 'event', 'timestamp'])
     expect(body).toMatchObject({ event: 'tx', blockNumber: 42, count: 1 })
   })
 })
