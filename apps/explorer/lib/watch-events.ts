@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 import type { Db } from '@altscan/db'
 import { END_OF_BLOCK, NO_ITEM, encodeWatchCursor, type WatchCursor } from '@/lib/watch-cursor'
+import { chainConfig } from '@/lib/chain'
 import { safeBigInt } from '@/lib/format'
 
 /** apps/indexer/src/token-metadata.ts stores this symbol when a token's metadata could not be read. */
@@ -75,8 +76,8 @@ const rowsOf = <T>(res: unknown): T[] => Array.from(res as Iterable<T>)
 
 /** Blocks scanned per call at most (~9 min on BNB): a lagging client catches up over several calls. */
 export const WATCH_WINDOW_BLOCKS = 1200
-/** How far back the feed restarts when the cursor's block was replaced by a reorg. */
-export const WATCH_REWIND_BLOCKS = 12
+/** How far back the feed restarts when the cursor's block was replaced: as deep as the indexer rolls a reorg back. */
+const WATCH_REWIND_BLOCKS = chainConfig.reorgDepth
 
 /** A feed position. k = -1 sorts before every event of block b (only used after a rewind; never encoded). */
 type Position = { b: number; k: number; i: number; w: string; t: string }
