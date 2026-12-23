@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 
 /**
  * POST /api/v1/verify used to upsert `contracts.compiler_version` from the REQUEST body once
@@ -37,6 +39,7 @@ afterEach(() => {
 
 async function post(body: unknown) {
   vi.resetModules()
+  const { schema } = await import('@altscan/db')
   vi.doMock('@/lib/db', () => ({
     db: {
       insert: () => ({
@@ -46,7 +49,7 @@ async function post(body: unknown) {
         },
       }),
     },
-    schema: { contracts: { address: 'address' } },
+    schema,
   }))
   vi.doMock('@/lib/chain', () => ({ chainConfig: { domain: 'eth.test', chainId: 1, name: 'Ethereum' } }))
   vi.doMock('@/lib/rpc', () => ({ getWebProvider: async () => ({ getCode: h.getCode }) }))
@@ -88,11 +91,16 @@ describe('POST /api/v1/verify saves which kind of match Sourcify gave', () => {
   })
 
   // The update keeps the source saved before, which may have come from a partial match: it must not become "exact".
-  it('an exact match that brings no source does not relabel the source saved before', async () => {
+  // With no source saved there is nothing to protect, and leaving the label would keep "partial" for good.
+  it('an exact match that brings no source relabels only a row with no source saved', async () => {
     h.get.mockResolvedValue(answer('exact_match', {}))
     await post({ address: ADDRESS })
     expect(h.inserted[0].verifyMatch).toBe('exact')
-    expect(h.updated[0]).not.toHaveProperty('verifyMatch')
+    const set = h.updated[0].verifyMatch as SQL
+    expect(set).toBeInstanceOf(SQL)
+    expect(new PgDialect().sqlToQuery(set)).toMatchObject({
+      sql: `CASE WHEN "contracts"."source_code" IS NULL THEN 'exact' ELSE "contracts"."verify_match" END`, params: [],
+    })
   })
 })
 
