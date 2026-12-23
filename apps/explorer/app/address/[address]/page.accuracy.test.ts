@@ -193,3 +193,28 @@ describe('address page, metadata for a malformed address', () => {
     expect(h.dbSelects).toBeGreaterThan(0)
   })
 })
+
+describe('address page, a verified contract', () => {
+  const NOTE = 'comments and names may differ from the original'
+  const contractText = async (verifyMatch: string | null) => {
+    h.code = '0x6080604052348015600f57600080fd5b50'
+    const { schema, page } = await load()
+    h.tables.set(schema.contracts, [{ address: ME, verifiedAt: new Date('2026-12-23T00:00:00Z'), verifySource: 'sourcify', compilerVersion: '0.8.20', abi: null, sourceCode: 'contract T {}', license: null, verifyMatch }])
+    const stream = await renderToReadableStream(await page.default({ params: Promise.resolve({ address: ME }), searchParams: Promise.resolve({ tab: 'txns' }) }))
+    await stream.allReady
+    return text(await new Response(stream).text())
+  }
+
+  it('says when Sourcify\'s match was only partial, and what that leaves unproven', async () => {
+    const t = await contractText('partial')
+    expect(t).toContain('Verified (partial match)')
+    expect(t).toContain(NOTE)
+  })
+
+  it.each([['exact'], [null]])('is plain "Verified" when the match is %s', async (verifyMatch) => {
+    const t = await contractText(verifyMatch)
+    expect(t).toContain('Verified')
+    expect(t).not.toContain('partial match')
+    expect(t).not.toContain(NOTE)
+  })
+})

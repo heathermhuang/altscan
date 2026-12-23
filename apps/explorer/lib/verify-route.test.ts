@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 
 /**
  * POST /api/v1/verify used to upsert `contracts.compiler_version` from the REQUEST body once
@@ -37,6 +39,7 @@ afterEach(() => {
 
 async function post(body: unknown) {
   vi.resetModules()
+  const { schema } = await import('@altscan/db')
   vi.doMock('@/lib/db', () => ({
     db: {
       insert: () => ({
@@ -46,7 +49,7 @@ async function post(body: unknown) {
         },
       }),
     },
-    schema: { contracts: { address: 'address' } },
+    schema,
   }))
   vi.doMock('@/lib/chain', () => ({ chainConfig: { domain: 'eth.test', chainId: 1, name: 'Ethereum' } }))
   vi.doMock('@/lib/rpc', () => ({ getWebProvider: async () => ({ getCode: h.getCode }) }))
@@ -74,12 +77,39 @@ describe('POST /api/v1/verify saves the ABI and source Sourcify returns', () => 
   })
 })
 
+// A partial match leaves comments and names unproven, so the page and the API have to be able to tell the two apart.
+describe('POST /api/v1/verify saves which kind of match Sourcify gave', () => {
+  const answer = (match: string, extra: object = { sources: { 'T.sol': { content: 'contract T {}' } } }) =>
+    ({ status: 200, data: { match, compilation: { compilerVersion: SOURCIFY_VERSION }, ...extra } })
+
+  it.each([['exact_match', 'exact'], ['match', 'partial']])('%s is saved and answered as %s', async (match, verifyMatch) => {
+    h.get.mockResolvedValue(answer(match))
+    const res = await post({ address: ADDRESS })
+    expect(await res.json()).toEqual({ success: true, match: 'sourcify', verifyMatch })
+    expect(h.inserted[0].verifyMatch).toBe(verifyMatch)
+    expect(h.updated[0].verifyMatch).toBe(verifyMatch)
+  })
+
+  // The update keeps the source saved before, which may have come from a partial match: it must not become "exact".
+  // With no source saved there is nothing to protect, and leaving the label would keep "partial" for good.
+  it('an exact match that brings no source relabels only a row with no source saved', async () => {
+    h.get.mockResolvedValue(answer('exact_match', {}))
+    await post({ address: ADDRESS })
+    expect(h.inserted[0].verifyMatch).toBe('exact')
+    const set = h.updated[0].verifyMatch as SQL
+    expect(set).toBeInstanceOf(SQL)
+    expect(new PgDialect().sqlToQuery(set)).toMatchObject({
+      sql: `CASE WHEN "contracts"."source_code" IS NULL THEN 'exact' ELSE "contracts"."verify_match" END`, params: [],
+    })
+  })
+})
+
 // Anyone can ask for a contract to be verified again, and Sourcify's answer can lack a part or have it over the cap.
 describe('POST /api/v1/verify on a contract saved before', () => {
   it('leaves alone what this answer does not have', async () => {
     h.get.mockResolvedValue(sourcifyVerified())
     expect((await post({ address: ADDRESS })).status).toBe(200)
-    expect(Object.keys(h.updated[0]).sort()).toEqual(['bytecode', 'verifiedAt', 'verifySource'])
+    expect(Object.keys(h.updated[0]).sort()).toEqual(['bytecode', 'verifiedAt', 'verifyMatch', 'verifySource'])
   })
 })
 
@@ -111,7 +141,7 @@ describe('POST /api/v1/verify persists Sourcify\'s compiler version, never the r
     h.get.mockResolvedValue(sourcifyVerified({ compilerVersion: SOURCIFY_VERSION }))
     const res = await post({ address: ADDRESS, compilerVersion: FORM_DEFAULT })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ success: true, match: 'sourcify' })
+    expect(await res.json()).toEqual({ success: true, match: 'sourcify', verifyMatch: 'partial' })
     expect(h.inserted).toHaveLength(1)
     expect(h.inserted[0].compilerVersion).toBe(SOURCIFY_VERSION)
     expect(h.updated[0].compilerVersion).toBe(SOURCIFY_VERSION)

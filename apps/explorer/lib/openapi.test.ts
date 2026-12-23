@@ -99,8 +99,8 @@ const addressBody = {
   historyComplete: false, indexedFrom: T, nativeBalance: 31337n, trackedTokenBalances: [trackedBalance],
 }
 // The route selects these columns explicitly (no bytecode or source).
-const contract: Pick<typeof schema.contracts.$inferSelect, 'address' | 'abi' | 'compilerVersion' | 'verifiedAt' | 'verifySource' | 'license'> = {
-  address: A, abi: [], compilerVersion: '0.4.18+commit.9cf6e910', verifiedAt: T, verifySource: 'sourcify', license: null,
+const contract: Pick<typeof schema.contracts.$inferSelect, 'address' | 'abi' | 'compilerVersion' | 'verifiedAt' | 'verifySource' | 'verifyMatch' | 'license'> = {
+  address: A, abi: [], compilerVersion: '0.4.18+commit.9cf6e910', verifiedAt: T, verifySource: 'sourcify', verifyMatch: 'partial', license: null,
 }
 const stats = {
   latestBlock: 128559763, totalTransactions: 33579496, totalTokens: 4654853, avgGasPrice: '50000000',
@@ -113,6 +113,10 @@ const validate200 = (path: string, body: unknown) => {
   const check = ajv.compile({ ...responses(path)[200].content['application/json'].schema, components: spec.components })
   return check(serializeBigInt(body)) ? [] : check.errors
 }
+
+it('the contract answer documents verifyMatch and its two values', () => {
+  expect(validate200('/api/v1/contracts/:address', { contract: { ...contract, verifyMatch: 'full' } })).not.toEqual([])
+})
 
 describe('documented 200 bodies match what the routes return', () => {
   it.each<[string, unknown]>([
@@ -135,6 +139,7 @@ describe('documented 200 bodies match what the routes return', () => {
     ['/api/v1/tokens/:contract', { token, lookalike: null, directionalControls: true }],
     ['/api/v1/tokens/:contract', { token, lookalike: { symbol: 'BNB', canonical: null }, directionalControls: false }],
     ['/api/v1/contracts/:address', { contract }],
+    ['/api/v1/contracts/:address', { contract: { ...contract, verifyMatch: null } }],
   ])('%s', (path, body) => {
     expect(validate200(path, body)).toEqual([])
   })

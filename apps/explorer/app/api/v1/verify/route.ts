@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { sql } from 'drizzle-orm'
 import { db, schema } from '@/lib/db'
 import { checkRateLimit, clientIpBucket, rateLimitResponse } from '@/lib/api-rate-limit'
 import { triggerSourcifyVerification } from '@/lib/verifier'
@@ -69,6 +70,11 @@ export async function POST(request: Request) {
       abi: result.abi,
       sourceCode: result.sourceCode,
       contractName: result.contractName,
+      // The label describes the saved source. An exact match without its source leaves the one saved before, which may
+      // have come from a partial match, so it leaves that label too, unless no source was saved.
+      verifyMatch: result.verifyMatch === 'exact' && result.sourceCode == null
+        ? sql`CASE WHEN ${schema.contracts.sourceCode} IS NULL THEN 'exact' ELSE ${schema.contracts.verifyMatch} END`
+        : result.verifyMatch,
     }).filter(([, value]) => value != null))
     try {
       await db
@@ -85,6 +91,7 @@ export async function POST(request: Request) {
           abi: result.abi ?? null,
           sourceCode: result.sourceCode ?? null,
           contractName: result.contractName ?? null,
+          verifyMatch: result.verifyMatch,
           verifiedAt: new Date(),
         })
         .onConflictDoUpdate({
@@ -97,12 +104,12 @@ export async function POST(request: Request) {
         })
     } catch {
       return NextResponse.json(
-        { success: true, match: 'sourcify', warning: 'Verified but failed to save to local DB' },
+        { success: true, match: 'sourcify', verifyMatch: result.verifyMatch, warning: 'Verified but failed to save to local DB' },
         { status: 200 },
       )
     }
 
-    return NextResponse.json({ success: true, match: 'sourcify' }, { status: 200 })
+    return NextResponse.json({ success: true, match: 'sourcify', verifyMatch: result.verifyMatch }, { status: 200 })
   }
 
   return NextResponse.json({ success: false, error: result.error }, { status: 422 })

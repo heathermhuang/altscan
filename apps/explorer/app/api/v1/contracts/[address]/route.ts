@@ -40,6 +40,7 @@ export async function GET(
         compilerVersion: schema.contracts.compilerVersion,
         verifiedAt: schema.contracts.verifiedAt,
         verifySource: schema.contracts.verifySource,
+        verifyMatch: schema.contracts.verifyMatch,
         license: schema.contracts.license,
       })
       .from(schema.contracts)

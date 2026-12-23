@@ -7,6 +7,11 @@ type Status = 'idle' | 'loading' | 'success' | 'error'
 /** Shown when the route gives no reason of its own. */
 export const CHECK_FAILED_MESSAGE = 'The Sourcify check failed. The contract may not be verified there yet.'
 
+export const verifiedMessage = (verifyMatch: unknown) =>
+  verifyMatch === 'partial'
+    ? 'Verified on Sourcify (partial match): the code matches, but comments and names may differ from the original.'
+    : 'Verified on Sourcify.'
+
 export function VerifyForm() {
   const [address,  setAddress]  = useState('')
   const [status,   setStatus]   = useState<Status>('idle')
@@ -35,7 +40,7 @@ export function VerifyForm() {
       }
       if (data.success) {
         setStatus('success')
-        setMessage('Verified on Sourcify.')
+        setMessage(verifiedMessage(data.verifyMatch))
       } else {
         setStatus('error')
         setMessage(data.error ?? CHECK_FAILED_MESSAGE)
