@@ -180,6 +180,9 @@ export const contracts = pgTable('contracts', {
   license:        varchar('license', { length: 100 }),
   // The verified contract's name, from Sourcify's fullyQualifiedName. NULL for rows verified before it was stored.
   contractName:   text('contract_name'),
+  // How closely Sourcify's source matches the contract: 'exact' includes comments and names, 'partial' only the code.
+  // NULL for rows verified before it was stored.
+  verifyMatch:    text('verify_match', { enum: ['exact', 'partial'] }),
 })
 
 export const dexTrades = pgTable('dex_trades', {

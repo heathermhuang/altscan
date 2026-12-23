@@ -162,7 +162,8 @@ export async function ensureSchema(): Promise<void> {
       verified_at      TIMESTAMPTZ,
       verify_source    verify_source,
       license          VARCHAR(100),
-      contract_name    TEXT
+      contract_name    TEXT,
+      verify_match     TEXT
     )
   `))
 
@@ -543,6 +544,8 @@ export async function ensureSchema(): Promise<void> {
   // A verified contract's name, for GET /api's getsourcecode. Nullable with no default: rows verified
   // before it read NULL, and the explorer leaves the field out for them rather than invent one.
   await addColumnIfMissing('contracts', 'contract_name', 'TEXT')
+  // Whether Sourcify's match was exact or partial. Nullable with no default: rows verified before it read NULL (unknown).
+  await addColumnIfMissing('contracts', 'verify_match', 'TEXT')
   // Where gap RECORDING began — the bound on /api/health's `ok`. Left NULL here
   // ON PURPOSE, which reports `unverified` until an operator sets it.
   //
