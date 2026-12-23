@@ -7,6 +7,9 @@
   // `/` is prerendered, so without run_worker_first the asset layer would serve it before the worker
   // runs. Only the homepage pays a worker invocation; every other asset is still served directly.
   "assets": { "binding": "ASSETS", "run_worker_first": ["/"] },
+  // altscan.io is the only hostname: the OAuth issuer is the request's origin (src/lib/oauth.ts).
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [{ "pattern": "altscan.io", "custom_domain": true }],
   // /mcp kill switch: set to anything but "true" (dashboard or redeploy) to pause the endpoint.
   "vars": { "MCP_ENABLED": "true" },

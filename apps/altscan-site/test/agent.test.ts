@@ -204,4 +204,11 @@ await t('webmcp: schemas offer exactly the explorers\' chains', () => {
   }
 });
 
+// An unset preview_urls is left as the dashboard has it, so a deploy would not switch it back off.
+await t('worker: altscan.io is its only address, no workers.dev or preview URL', () => {
+  const config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  assert.match(config, /^  "workers_dev": false,$/m);
+  assert.match(config, /^  "preview_urls": false,$/m);
+});
+
 console.log(`\n${passed} passed`);
