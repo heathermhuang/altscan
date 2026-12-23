@@ -16,7 +16,7 @@ function oauthSection(host: string): string {
   return `
 ## OAuth 2.1: the same access as a key, as a bearer token
 
-This explorer also runs an OAuth 2.1 authorization server. Its access tokens work wherever an API key does, sent as \`Authorization: Bearer <access_token>\`, and count per address: ${TOKEN_REQUESTS_PER_MINUTE} requests a minute, shared by every token for that address. They do not manage keys or webhooks; those still need \`X-API-Key\`. A token lasts one hour and works only on ${host}.
+This explorer also runs an OAuth 2.1 authorization server. Its access tokens work wherever an API key does, sent as \`Authorization: Bearer <access_token>\`, and count per address: ${TOKEN_REQUESTS_PER_MINUTE} requests a minute, shared by every token for that address. They do not manage keys or webhooks; those still need \`X-API-Key\`. A token lasts one hour and works only on ${host}. It cannot be cancelled sooner: revoking a key does not end the tokens already made with it.
 
 Discovery: the protected resource metadata at \`https://${host}/.well-known/oauth-protected-resource\` names the authorization server, whose metadata is at \`https://${host}/.well-known/oauth-authorization-server\`.
 
