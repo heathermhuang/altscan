@@ -1,9 +1,11 @@
 /**
- * Rate limiter — Redis sliding window with in-memory fallback.
+ * Rate limiter — Redis fixed window with in-memory fallback.
  *
  * Primary: Redis fixed window — INCR + PEXPIRE in one atomic Lua script (correct across
  * multiple instances; a counter can never exist without a TTL).
  * Fallback: in-memory Map (used when REDIS_URL is absent or Redis is unreachable).
+ * A window starts at a key's first request, so a client can spend up to twice the limit in a burst
+ * across the moment one window ends and the next begins.
  *
  * SECURITY: key on clientIpFromHeaders(), never on a leading X-Forwarded-For entry — those
  * are attacker-controlled. Render's load balancer appends its connecting peer LAST, and that
