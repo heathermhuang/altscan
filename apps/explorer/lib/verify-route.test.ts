@@ -6,13 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
  * verified contract (a production test wrote the form default v0.8.19 onto USDT and WBNB,
  * which are 0.4.18). The persisted value is now Sourcify's, and the request's is ignored.
  *
- * Real route + real verifier; only axios (Sourcify), the DB and Redis are faked.
+ * Real route + real verifier; only axios (Sourcify), the node, the DB and Redis are faked.
  */
 
 const h = vi.hoisted(() => ({
   get: vi.fn(),
   inserted: [] as Array<Record<string, unknown>>,
   updated: [] as Array<Record<string, unknown>>,
+  getCode: vi.fn(async (_address: string): Promise<string> => '0x6001'),
 }))
 vi.mock('axios', () => ({ default: { get: h.get } }))
 // ioredis is not resolvable from apps/explorer; no Redis = the in-memory limiter.
@@ -29,6 +30,7 @@ const FORM_DEFAULT = 'v0.8.19+commit.7dd6d404'
 afterEach(() => {
   vi.resetModules()
   h.get.mockReset()
+  h.getCode.mockReset().mockResolvedValue('0x6001')
   h.inserted.length = 0
   h.updated.length = 0
 })
@@ -47,6 +49,7 @@ async function post(body: unknown) {
     schema: { contracts: { address: 'address' } },
   }))
   vi.doMock('@/lib/chain', () => ({ chainConfig: { domain: 'eth.test', chainId: 1, name: 'Ethereum' } }))
+  vi.doMock('@/lib/rpc', () => ({ getWebProvider: async () => ({ getCode: h.getCode }) }))
   const { POST } = await import('@/app/api/v1/verify/route')
   return POST(new Request(`${ORIGIN}/api/v1/verify`, {
     method: 'POST',
@@ -71,6 +74,38 @@ describe('POST /api/v1/verify saves the ABI and source Sourcify returns', () => 
   })
 })
 
+// Anyone can ask for a contract to be verified again, and Sourcify's answer can lack a part or have it over the cap.
+describe('POST /api/v1/verify on a contract saved before', () => {
+  it('leaves alone what this answer does not have', async () => {
+    h.get.mockResolvedValue(sourcifyVerified())
+    expect((await post({ address: ADDRESS })).status).toBe(200)
+    expect(Object.keys(h.updated[0]).sort()).toEqual(['bytecode', 'verifiedAt', 'verifySource'])
+  })
+})
+
+describe('POST /api/v1/verify saves the contract\'s code from the chain', () => {
+  it('in the insert and the update', async () => {
+    h.get.mockResolvedValue(sourcifyVerified())
+    await post({ address: ADDRESS })
+    expect(h.getCode).toHaveBeenCalledWith(ADDRESS.toLowerCase())
+    expect(h.inserted[0].bytecode).toBe('0x6001')
+    expect(h.updated[0].bytecode).toBe('0x6001')
+  })
+
+  it.each([
+    ['the node fails', async () => { throw new Error('rpc down') }],
+    ['the node has no code there', async () => '0x'],
+    ['the node answers garbage', async () => '0x0'],
+  ])('still verifies, and keeps the saved code, when %s', async (_label, getCode) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.get.mockResolvedValue(sourcifyVerified())
+    h.getCode.mockImplementation(getCode)
+    expect((await post({ address: ADDRESS })).status).toBe(200)
+    expect(h.inserted[0].bytecode).toBe('0x')
+    expect(h.updated[0]).not.toHaveProperty('bytecode')
+  })
+})
+
 describe('POST /api/v1/verify persists Sourcify\'s compiler version, never the request\'s', () => {
   it('stores Sourcify\'s value in the insert and the conflict update when the request sends a different one', async () => {
     h.get.mockResolvedValue(sourcifyVerified({ compilerVersion: SOURCIFY_VERSION }))
@@ -88,7 +123,7 @@ describe('POST /api/v1/verify persists Sourcify\'s compiler version, never the r
     const res = await post({ address: ADDRESS, compilerVersion: FORM_DEFAULT })
     expect(res.status).toBe(200)
     expect(h.inserted[0].compilerVersion).toBeNull()
-    expect(h.updated[0].compilerVersion).toBeNull()
+    expect(h.updated[0]).not.toHaveProperty('compilerVersion')
   })
 
   it('still lowercases the address and keeps accepting a request with no compilerVersion', async () => {

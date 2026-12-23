@@ -47,6 +47,7 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
     const response = await axios.get(`${SOURCIFY_BASE}/v2/contract/${chainId}/${address}`, {
       params: { fields: 'compilation,abi,sources' },
       timeout: 5000,
+      maxContentLength: MAX_RESPONSE_BYTES,
       // 404 is Sourcify's answer for "not verified"; anything else non-200 is a real failure.
       validateStatus: (status) => status === 200 || status === 404,
     })
@@ -69,6 +70,8 @@ export async function checkSourcify(address: string, chainId: number): Promise<{
 }
 
 const MAX_STORED_BYTES = 1_000_000
+/** Sourcify's whole answer, decompressed. Uniswap V3's factory, with 390 files, is about 2 MB. */
+const MAX_RESPONSE_BYTES = 5_000_000
 
 /** `contracts/Token.sol:Token` → `Token`. A Solidity or Vyper identifier, or null: an outsider picks what Sourcify holds. */
 export function readContractName(fqn: unknown): string | null {
