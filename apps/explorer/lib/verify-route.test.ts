@@ -74,12 +74,34 @@ describe('POST /api/v1/verify saves the ABI and source Sourcify returns', () => 
   })
 })
 
+// A partial match leaves comments and names unproven, so the page and the API have to be able to tell the two apart.
+describe('POST /api/v1/verify saves which kind of match Sourcify gave', () => {
+  const answer = (match: string, extra: object = { sources: { 'T.sol': { content: 'contract T {}' } } }) =>
+    ({ status: 200, data: { match, compilation: { compilerVersion: SOURCIFY_VERSION }, ...extra } })
+
+  it.each([['exact_match', 'exact'], ['match', 'partial']])('%s is saved and answered as %s', async (match, verifyMatch) => {
+    h.get.mockResolvedValue(answer(match))
+    const res = await post({ address: ADDRESS })
+    expect(await res.json()).toEqual({ success: true, match: 'sourcify', verifyMatch })
+    expect(h.inserted[0].verifyMatch).toBe(verifyMatch)
+    expect(h.updated[0].verifyMatch).toBe(verifyMatch)
+  })
+
+  // The update keeps the source saved before, which may have come from a partial match: it must not become "exact".
+  it('an exact match that brings no source does not relabel the source saved before', async () => {
+    h.get.mockResolvedValue(answer('exact_match', {}))
+    await post({ address: ADDRESS })
+    expect(h.inserted[0].verifyMatch).toBe('exact')
+    expect(h.updated[0]).not.toHaveProperty('verifyMatch')
+  })
+})
+
 // Anyone can ask for a contract to be verified again, and Sourcify's answer can lack a part or have it over the cap.
 describe('POST /api/v1/verify on a contract saved before', () => {
   it('leaves alone what this answer does not have', async () => {
     h.get.mockResolvedValue(sourcifyVerified())
     expect((await post({ address: ADDRESS })).status).toBe(200)
-    expect(Object.keys(h.updated[0]).sort()).toEqual(['bytecode', 'verifiedAt', 'verifySource'])
+    expect(Object.keys(h.updated[0]).sort()).toEqual(['bytecode', 'verifiedAt', 'verifyMatch', 'verifySource'])
   })
 })
 
@@ -111,7 +133,7 @@ describe('POST /api/v1/verify persists Sourcify\'s compiler version, never the r
     h.get.mockResolvedValue(sourcifyVerified({ compilerVersion: SOURCIFY_VERSION }))
     const res = await post({ address: ADDRESS, compilerVersion: FORM_DEFAULT })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ success: true, match: 'sourcify' })
+    expect(await res.json()).toEqual({ success: true, match: 'sourcify', verifyMatch: 'partial' })
     expect(h.inserted).toHaveLength(1)
     expect(h.inserted[0].compilerVersion).toBe(SOURCIFY_VERSION)
     expect(h.updated[0].compilerVersion).toBe(SOURCIFY_VERSION)

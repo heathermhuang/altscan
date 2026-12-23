@@ -103,12 +103,12 @@ function readSources(sources: unknown, mainPath: string | null): string | null {
 export async function triggerSourcifyVerification(
   address: string,
   chain: VerifierChain,
-): Promise<{ success: boolean; compilerVersion?: string | null; abi?: unknown[] | null; sourceCode?: string | null; contractName?: string | null; error?: string }> {
+): Promise<{ success: boolean; verifyMatch?: 'exact' | 'partial'; compilerVersion?: string | null; abi?: unknown[] | null; sourceCode?: string | null; contractName?: string | null; error?: string }> {
   // POST to Sourcify is complex (requires source files), so for our purposes:
   // Just check if already verified and return the status
   const result = await checkSourcify(address, chain.chainId)
   if (result.verified) {
-    return { success: true, compilerVersion: result.compilerVersion ?? null, abi: result.abi ?? null, sourceCode: result.sourceCode ?? null, contractName: result.contractName ?? null }
+    return { success: true, verifyMatch: result.match === 'full' ? 'exact' : 'partial', compilerVersion: result.compilerVersion ?? null, abi: result.abi ?? null, sourceCode: result.sourceCode ?? null, contractName: result.contractName ?? null }
   }
   return {
     success: false,

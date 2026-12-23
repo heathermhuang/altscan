@@ -351,12 +351,17 @@ export default async function AddressPage({
           {contractResult?.verifiedAt ? (
             <div>
               <div className="flex items-center gap-2 mb-2">
-                <Badge variant="success">Verified</Badge>
+                <Badge variant="success">{contractResult.verifyMatch === 'partial' ? 'Verified (partial match)' : 'Verified'}</Badge>
                 <span className="text-sm text-mut">
                   via {contractResult.verifySource} •{' '}
                   {contractResult.compilerVersion ?? 'unknown'}
                 </span>
               </div>
+              {contractResult.verifyMatch === 'partial' && (
+                <p className="text-sm text-mut mb-2">
+                  The code matches, but comments and names may differ from the original.
+                </p>
+              )}
               {contractResult.license && (
                 <p className="text-sm text-mut mb-2">
                   License: {contractResult.license}

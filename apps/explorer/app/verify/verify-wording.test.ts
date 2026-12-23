@@ -15,7 +15,7 @@ vi.mock('@/lib/db', async () => {
 })
 vi.mock('@/lib/rpc', () => ({ getWebProvider: async () => { throw new Error('no rpc in this test') } }))
 
-import { VerifyForm, CHECK_FAILED_MESSAGE } from './VerifyForm'
+import { VerifyForm, CHECK_FAILED_MESSAGE, verifiedMessage } from './VerifyForm'
 import VerifyPage from './page'
 import { metadata } from './layout'
 import { analyzeTokenRisk } from '@/lib/token-risk'
@@ -54,6 +54,14 @@ describe('/verify: the rest of the wording says "check" too', () => {
   it('the error fallback says the check failed, not that verification failed', () => {
     expect(CHECK_FAILED_MESSAGE).toMatch(/check failed/i)
     expect(CHECK_FAILED_MESSAGE).not.toMatch(/verification failed/i)
+  })
+})
+
+describe('/verify: the result names a partial match', () => {
+  it('only when the route says it was one', () => {
+    expect(verifiedMessage('partial')).toMatch(/partial match/)
+    expect(verifiedMessage('exact')).toBe('Verified on Sourcify.')
+    expect(verifiedMessage(undefined)).toBe('Verified on Sourcify.')
   })
 })
 

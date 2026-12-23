@@ -170,6 +170,10 @@ const SCHEMAS: Record<string, Schema> = {
     compilerVersion: orNull(str()),
     verifiedAt: orNull(ref('DateTime')),
     verifySource: { oneOf: [{ type: 'string', enum: ['own', 'sourcify'] }, { type: 'null' }] },
+    verifyMatch: {
+      oneOf: [{ type: 'string', enum: ['exact', 'partial'] }, { type: 'null' }],
+      description: 'How closely the published source matches the contract. partial: the code matches, but comments and names may differ from the original. null: verified before this was recorded.',
+    },
     license: orNull(str('SPDX license identifier.')),
   }),
 }

@@ -167,12 +167,12 @@ describe('checkSourcify', () => {
 describe('triggerSourcifyVerification', () => {
   it('succeeds with compilerVersion null when Sourcify reports none', async () => {
     get.mockResolvedValue(verified('match', 1, NO_COMPILATION))
-    await expect(triggerSourcifyVerification(ETH_USDT, CHAINS[0])).resolves.toEqual({ success: true, compilerVersion: null, abi: null, sourceCode: null, contractName: null })
+    await expect(triggerSourcifyVerification(ETH_USDT, CHAINS[0])).resolves.toEqual({ success: true, verifyMatch: 'partial', compilerVersion: null, abi: null, sourceCode: null, contractName: null })
   })
 
   it.each(CHAINS)('looks up chain $chainId and succeeds when Sourcify has the contract', async (chain) => {
     get.mockResolvedValue(verified('match', chain.chainId))
-    await expect(triggerSourcifyVerification(ETH_USDT, chain)).resolves.toEqual({ success: true, compilerVersion: COMPILER, abi: null, sourceCode: null, contractName: null })
+    await expect(triggerSourcifyVerification(ETH_USDT, chain)).resolves.toEqual({ success: true, verifyMatch: 'partial', compilerVersion: COMPILER, abi: null, sourceCode: null, contractName: null })
     expect(get.mock.calls[0][0]).toContain(`/v2/contract/${chain.chainId}/`)
   })
 
