@@ -30,7 +30,7 @@ export function TransferRow({ t, addr, info }: { t: Transfer; addr: string; info
   return (
     <tr className="hover:bg-canvas transition-colors">
       <td className="px-3 sm:px-4 py-2 font-mono text-[13px]">
-        <Link href={`/tx/${t.txHash}`} className="text-acc-ink hover:underline">
+        <Link href={`/tx/${t.txHash}`} prefetch={false} className="text-acc-ink hover:underline">
           {shortHash(t.txHash)}
         </Link>
       </td>

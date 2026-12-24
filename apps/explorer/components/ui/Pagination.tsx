@@ -19,13 +19,13 @@ export function Pagination({ page, total, perPage, baseUrl, hrefFor, rowsOnPage 
   return (
     <div className="flex gap-2 items-center font-mono text-[12.5px]">
       {nav.hasPrev && (
-        <Link href={href(page - 1)} aria-label="Previous page" className="px-3 py-1 rounded-[9px] border border-hair bg-card text-ink hover:border-hair3 transition-colors">
+        <Link href={href(page - 1)} prefetch={false} aria-label="Previous page" className="px-3 py-1 rounded-[9px] border border-hair bg-card text-ink hover:border-hair3 transition-colors">
           ←
         </Link>
       )}
       <span className="text-mut">{nav.label}</span>
       {nav.hasNext && (
-        <Link href={href(page + 1)} aria-label="Next page" className="px-3 py-1 rounded-[9px] border border-hair bg-card text-ink hover:border-hair3 transition-colors">
+        <Link href={href(page + 1)} prefetch={false} aria-label="Next page" className="px-3 py-1 rounded-[9px] border border-hair bg-card text-ink hover:border-hair3 transition-colors">
           →
         </Link>
       )}

@@ -463,6 +463,7 @@ export default async function TokenDetailPage({
                   <td className="whitespace-nowrap">
                     <Link
                       href={`/tx/${t.txHash}`}
+                      prefetch={false}
                       className="text-acc-ink hover:underline"
                     >
                       {shortHash(t.txHash)}

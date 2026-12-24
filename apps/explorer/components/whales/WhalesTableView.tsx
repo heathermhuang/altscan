@@ -60,7 +60,7 @@ export function WhalesTableView({ data, caption, now = null }: { data: LiveWhale
                   {now === null ? w.ago : timeAgo(new Date(w.t), now)}
                 </td>
                 <td className="whitespace-nowrap">
-                  <Link href={`/tx/${w.hash}`} className="text-acc-ink hover:underline">
+                  <Link href={`/tx/${w.hash}`} prefetch={false} className="text-acc-ink hover:underline">
                     {w.hashText}
                   </Link>
                 </td>
