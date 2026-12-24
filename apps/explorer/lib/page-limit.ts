@@ -1,4 +1,5 @@
 import { RETRIEVAL_ALLOWED } from './bot-policy'
+import { createTtlCache } from './ttl-cache'
 
 // Imported by middleware.ts (Edge runtime): no Node APIs here.
 
@@ -31,8 +32,9 @@ export function isPageLimited(pathname: string, ua: string | null): boolean {
 }
 
 // Per process, not Redis: each web service runs one instance, and a flood should not cost a
-// round trip per request.
-const clients = new Map<string, { count: number; until: number }>()
+// round trip per request. Unnamed, because middleware has its own module instances: the
+// cache-registry it could register with is not the one /api/health reads.
+const clients = createTtlCache<{ count: number; until: number }>({ max: PAGE_LIMIT_MAX_CLIENTS, ttlMs: WINDOW_MS })
 
 export interface PageVerdict {
   /** 0 when the page may be served. */
@@ -41,18 +43,19 @@ export interface PageVerdict {
   started: boolean
 }
 
-export function takePage(client: string, now = Date.now()): PageVerdict {
+export function takePage(client: string): PageVerdict {
+  const now = Date.now()
   const entry = clients.get(client)
-  if (!entry || now >= entry.until) {
-    // Re-insert at the end, so the first key is always the oldest window.
-    clients.delete(client)
-    if (clients.size >= PAGE_LIMIT_MAX_CLIENTS) clients.delete(clients.keys().next().value!)
+  if (!entry) {
     clients.set(client, { count: 1, until: now + WINDOW_MS })
     return { retryAfterSeconds: 0, started: false }
   }
   entry.count++
   if (entry.count <= PAGE_LIMIT) return { retryAfterSeconds: 0, started: false }
   const started = entry.count === PAGE_LIMIT + 1
-  if (started) entry.until = now + PAGE_PENALTY_MS
+  if (started) {
+    entry.until = now + PAGE_PENALTY_MS
+    clients.set(client, entry, PAGE_PENALTY_MS)
+  }
   return { retryAfterSeconds: Math.ceil((entry.until - now) / 1000), started }
 }

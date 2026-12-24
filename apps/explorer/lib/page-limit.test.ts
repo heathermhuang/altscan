@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isPageLimited, PAGE_LIMIT, PAGE_LIMIT_MAX_CLIENTS, PAGE_PENALTY_MS, takePage } from './page-limit'
@@ -7,9 +7,13 @@ const CHROME = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like 
 const TX = '/tx/0x' + 'ab'.repeat(32)
 const T0 = 1_000_000
 
+function at(client: string, now: number) {
+  vi.setSystemTime(now)
+  return takePage(client)
+}
 function spend(client: string, n: number, now: number) {
-  let last = takePage(client, now)
-  for (let i = 1; i < n; i++) last = takePage(client, now)
+  let last = at(client, now)
+  for (let i = 1; i < n; i++) last = takePage(client)
   return last
 }
 
@@ -32,23 +36,26 @@ describe('isPageLimited', () => {
 })
 
 describe('takePage', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
   it('serves up to the limit, then refuses for the penalty and reports its start once', () => {
     expect(spend('a', PAGE_LIMIT, T0)).toEqual({ retryAfterSeconds: 0, started: false })
-    expect(takePage('a', T0 + 1000)).toEqual({ retryAfterSeconds: PAGE_PENALTY_MS / 1000, started: true })
-    expect(takePage('a', T0 + 61_000)).toEqual({ retryAfterSeconds: PAGE_PENALTY_MS / 1000 - 60, started: false })
-    expect(takePage('a', T0 + 1000 + PAGE_PENALTY_MS).retryAfterSeconds).toBe(0)
+    expect(at('a', T0 + 1000)).toEqual({ retryAfterSeconds: PAGE_PENALTY_MS / 1000, started: true })
+    expect(at('a', T0 + 61_000)).toEqual({ retryAfterSeconds: PAGE_PENALTY_MS / 1000 - 60, started: false })
+    expect(at('a', T0 + 1000 + PAGE_PENALTY_MS).retryAfterSeconds).toBe(0)
   })
 
   it('starts a new window after a minute, and counts each client apart', () => {
     spend('b', PAGE_LIMIT, T0)
-    expect(takePage('c', T0).retryAfterSeconds).toBe(0)
+    expect(at('c', T0).retryAfterSeconds).toBe(0)
     expect(spend('b', PAGE_LIMIT, T0 + 60_000).retryAfterSeconds).toBe(0)
   })
 
   it('bounds memory: past the cap the oldest client is dropped', () => {
     spend('oldest', PAGE_LIMIT + 1, T0)
-    for (let i = 0; i < PAGE_LIMIT_MAX_CLIENTS; i++) takePage(`n${i}`, T0)
-    expect(takePage('oldest', T0).retryAfterSeconds).toBe(0)
+    for (let i = 0; i < PAGE_LIMIT_MAX_CLIENTS; i++) at(`n${i}`, T0)
+    expect(at('oldest', T0).retryAfterSeconds).toBe(0)
     expect(spend(`n${PAGE_LIMIT_MAX_CLIENTS - 1}`, PAGE_LIMIT, T0).started).toBe(true)
   })
 })
