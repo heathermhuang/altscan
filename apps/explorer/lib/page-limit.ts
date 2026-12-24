@@ -1,0 +1,58 @@
+import { RETRIEVAL_ALLOWED } from './bot-policy'
+
+// Imported by middleware.ts (Edge runtime): no Node APIs here.
+
+/**
+ * Caps how fast one client opens transaction and address pages, the two that cost the most to
+ * render. A scraper on residential IPs carries Cloudflare clearance and a real Chrome UA, so neither
+ * the edge challenge nor bot-policy.ts sees it, but it opens these pages at ~34/min per IP where
+ * every other browser's median is 1 (bnbscan.com, 2026-12-23).
+ *
+ * /blocks/ is left out on purpose: the homepage's live tape prefetches a block link per new block,
+ * so an idle visitor sends dozens a minute. For the same reason links to the limited pages set
+ * prefetch={false} (pinned by page-limit.test.ts).
+ */
+export const PAGE_LIMIT = 30
+const WINDOW_MS = 60_000
+/** Past the limit a client waits this long, so a steady scraper gets one window in eleven, not half of each. */
+export const PAGE_PENALTY_MS = 10 * 60_000
+export const PAGE_LIMIT_MAX_CLIENTS = 10_000
+
+const LIMITED_PREFIXES = ['/tx/', '/address/']
+
+// Welcome crawlers that index many pages from one IP. A UA can be forged; a scraper that does so is
+// back to today's behaviour, held by the in-flight cap in load-shed.ts.
+const EXEMPT_UAS = [...RETRIEVAL_ALLOWED, 'Googlebot', 'bingbot'].map((ua) => ua.toLowerCase())
+
+export function isPageLimited(pathname: string, ua: string | null): boolean {
+  if (!LIMITED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return false
+  const normalized = (ua ?? '').toLowerCase()
+  return !EXEMPT_UAS.some((bot) => normalized.includes(bot))
+}
+
+// Per process, not Redis: each web service runs one instance, and a flood should not cost a
+// round trip per request.
+const clients = new Map<string, { count: number; until: number }>()
+
+export interface PageVerdict {
+  /** 0 when the page may be served. */
+  retryAfterSeconds: number
+  /** True only on the request that starts a penalty, so a flood logs one line per client. */
+  started: boolean
+}
+
+export function takePage(client: string, now = Date.now()): PageVerdict {
+  const entry = clients.get(client)
+  if (!entry || now >= entry.until) {
+    // Re-insert at the end, so the first key is always the oldest window.
+    clients.delete(client)
+    if (clients.size >= PAGE_LIMIT_MAX_CLIENTS) clients.delete(clients.keys().next().value!)
+    clients.set(client, { count: 1, until: now + WINDOW_MS })
+    return { retryAfterSeconds: 0, started: false }
+  }
+  entry.count++
+  if (entry.count <= PAGE_LIMIT) return { retryAfterSeconds: 0, started: false }
+  const started = entry.count === PAGE_LIMIT + 1
+  if (started) entry.until = now + PAGE_PENALTY_MS
+  return { retryAfterSeconds: Math.ceil((entry.until - now) / 1000), started }
+}

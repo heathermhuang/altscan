@@ -306,7 +306,7 @@ export default async function AddressPage({
         {delegate && (
           <p className="mt-2 text-sm text-ink2">
             Smart account (EIP-7702): delegated to{' '}
-            <Link href={`/address/${delegate}`} className="font-mono text-acc-ink hover:underline">{delegate}</Link>
+            <Link href={`/address/${delegate}`} prefetch={false} className="font-mono text-acc-ink hover:underline">{delegate}</Link>
           </p>
         )}
         {balanceKnown && (
@@ -767,6 +767,7 @@ function TabLink({
   return (
     <Link
       href={href}
+      prefetch={false}
       className={`px-3 sm:px-4 py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
         active
           ? 'border-acc text-acc-ink'

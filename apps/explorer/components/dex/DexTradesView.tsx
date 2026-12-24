@@ -96,7 +96,7 @@ export function DexTradesView({ data, chainName, empty, above, below, now = null
               {rows.map(t => (
                 <tr key={t.id}>
                   <td className="whitespace-nowrap">
-                    <Link href={`/tx/${t.txHash}`} className="text-acc-ink hover:underline">
+                    <Link href={`/tx/${t.txHash}`} prefetch={false} className="text-acc-ink hover:underline">
                       {t.hashText}
                     </Link>
                   </td>

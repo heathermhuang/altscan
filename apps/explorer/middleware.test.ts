@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NextRequest } from 'next/server'
 import { middleware } from './middleware'
+import { PAGE_LIMIT, PAGE_PENALTY_MS } from './lib/page-limit'
 import { CLOUDFLARE_RANGES } from '@altscan/explorer-core/cloudflare-ranges'
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36'
@@ -100,5 +101,36 @@ describe('middleware client IP: cf-connecting-ip only from a Cloudflare peer', (
     const net = range.split('/')[0]
     const edge = net.includes(':') ? `${net}1` : net.replace(/\.0$/, '.1')
     expect(statusWith({ 'x-forwarded-for': `${BLOCKED}, ${edge}`, 'cf-connecting-ip': BLOCKED })).toBe(403)
+  })
+})
+
+describe('middleware page limit', () => {
+  const open = (ip: string, n: number, path?: string) => {
+    let status = 0
+    for (let i = 0; i < n; i++) status = statusFor(ip, path)
+    return status
+  }
+
+  it('answers 429 with Retry-After once one client passes the limit, and leaves others alone', () => {
+    expect(open('198.51.100.20', PAGE_LIMIT)).toBe(200)
+    const res = middleware(new NextRequest('https://bnbscan.com/address/0x1', {
+      headers: { 'user-agent': UA, 'cf-connecting-ip': '198.51.100.20', 'x-forwarded-for': `198.51.100.20, ${CF_EDGE}` },
+    }))
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe(String(PAGE_PENALTY_MS / 1000))
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(statusFor('198.51.100.21')).toBe(200)
+    // Everything but the limited pages still answers.
+    expect(statusFor('198.51.100.20', '/')).toBe(200)
+  })
+
+  it('counts an IPv6 /64 as one client', () => {
+    expect(open('2001:db8:1:2::1', PAGE_LIMIT)).toBe(200)
+    expect(statusFor('2001:db8:1:2:ffff::9')).toBe(429)
+    expect(statusFor('2001:db8:1:3::1')).toBe(200)
+  })
+
+  it('does not count block pages', () => {
+    expect(open('198.51.100.22', PAGE_LIMIT + 5, '/blocks/1')).toBe(200)
   })
 })

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { isTrainingBot, HEAVY_PATH_PREFIXES } from '@/lib/bot-policy'
+import { isPageLimited, takePage } from '@/lib/page-limit'
 import { allowedOrigins, corsHeaders } from '@/lib/cors'
 import { CLOUDFLARE_RANGES } from '@altscan/explorer-core/cloudflare-ranges'
 
@@ -11,7 +12,7 @@ import { CLOUDFLARE_RANGES } from '@altscan/explorer-core/cloudflare-ranges'
  * other Node.js APIs are NOT available here. All memory monitoring is handled
  * by instrumentation.ts which runs in the Node.js server process.
  *
- * Two layers:
+ * Three layers:
  *   1. IP CIDR denylist — hard 403 for sustained-abuse source networks. Added
  *      after a 47.79.0.0/16 (Alibaba Cloud HK) botnet OOM-killed bnbscan-web
  *      in a multi-hour loop while spoofing real Chrome UAs (UA-based throttle
@@ -20,6 +21,8 @@ import { CLOUDFLARE_RANGES } from '@altscan/explorer-core/cloudflare-ranges'
  *      robots.txt get 429 on heavy list pages. The UA lists live in
  *      lib/bot-policy.ts (single source of truth shared with robots.txt);
  *      search engines and AI retrieval agents are deliberately not throttled.
+ *   3. Per-client page limit — 429 for a client opening transaction and address
+ *      pages far faster than a person does (lib/page-limit.ts).
  *
  * Real users on residential IPs and unlisted UA families are unaffected.
  */
@@ -136,6 +139,12 @@ function isBlockedIp(ip: string | null): boolean {
   return false
 }
 
+/** One client: an IPv4 address, or an IPv6 /64 (a subscriber can rotate through a whole one for free). */
+function clientKey(ip: string): string {
+  const n6 = ip.includes(':') ? ipv6ToBigInt(ip) : null
+  return n6 === null ? ip : `${(n6 >> 64n).toString(16)}::/64`
+}
+
 function isHeavyPath(pathname: string): boolean {
   for (const prefix of HEAVY_PATH_PREFIXES) {
     if (pathname === prefix || pathname.startsWith(prefix)) return true
@@ -234,6 +243,22 @@ export function middleware(request: NextRequest) {
         'X-Throttle-Reason': 'aggressive-crawler',
       },
     })
+  }
+
+  if (clientIp && isPageLimited(pathname, ua)) {
+    const { retryAfterSeconds, started } = takePage(clientKey(clientIp))
+    if (started) console.warn(`[page-limit] client=${clientKey(clientIp)} ua=${JSON.stringify(ua ?? '')} path=${pathname}`)
+    if (retryAfterSeconds > 0) {
+      return new NextResponse(`Too many pages opened too quickly. Please try again in ${Math.ceil(retryAfterSeconds / 60)} minutes. For automated access, use the API: /api-docs`, {
+        status: 429,
+        headers: {
+          'Retry-After': String(retryAfterSeconds),
+          'Cache-Control': 'no-store',
+          'Content-Type': 'text/plain; charset=utf-8',
+          'X-Throttle-Reason': 'page-limit',
+        },
+      })
+    }
   }
 
   // Public API CORS. Must run before the markdown rewrite, which returns early.

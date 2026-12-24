@@ -58,7 +58,7 @@ export function TxnsTable({ caption, rows, currency, detailHeading, detailClass,
         {rows.map((r) => (
           <tr key={r.hash} className={r.faded ? 'opacity-50' : undefined}>
             <td>
-              <Link href={`/tx/${r.hash}`}>{shortHash(r.hash)}</Link>
+              <Link href={`/tx/${r.hash}`} prefetch={false}>{shortHash(r.hash)}</Link>
             </td>
             <td className="text-mut"><LiveAge at={new Date(r.timestamp).getTime()} initial={timeAgo(new Date(r.timestamp))} /></td>
             <td className={detailClass}>{r.detail}</td>

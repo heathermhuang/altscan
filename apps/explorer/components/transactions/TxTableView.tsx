@@ -56,7 +56,7 @@ export function TxTableView({ rows, caption, compact = false, showStatus = true,
           {rows.map(tx => (
             <tr key={tx.hash}>
               <td>
-                <Link href={`/tx/${tx.hash}`}>{tx.hashText}</Link>
+                <Link href={`/tx/${tx.hash}`} prefetch={false}>{tx.hashText}</Link>
               </td>
               <td className="text-mut">{now === null ? tx.ago : timeAgo(new Date(tx.t * 1000), now)}</td>
               <td>
