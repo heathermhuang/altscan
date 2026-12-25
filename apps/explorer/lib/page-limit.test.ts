@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isPageLimited, PAGE_LIMIT, PAGE_LIMIT_MAX_CLIENTS, PAGE_PENALTY_MS, takePage } from './page-limit'
+import { isPageLimited, PAGE_LIMIT, PAGE_LIMIT_MAX_CLIENTS, PAGE_PENALTY_MS, PAGE_WINDOW_MS, takePage } from './page-limit'
 
 const CHROME = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36'
 const TX = '/tx/0x' + 'ab'.repeat(32)
@@ -46,10 +46,16 @@ describe('takePage', () => {
     expect(at('a', T0 + 1000 + PAGE_PENALTY_MS).retryAfterSeconds).toBe(0)
   })
 
-  it('starts a new window after a minute, and counts each client apart', () => {
+  it('starts a new window once the last one ends, and counts each client apart', () => {
     spend('b', PAGE_LIMIT, T0)
     expect(at('c', T0).retryAfterSeconds).toBe(0)
-    expect(spend('b', PAGE_LIMIT, T0 + 60_000).retryAfterSeconds).toBe(0)
+    expect(spend('b', PAGE_LIMIT, T0 + PAGE_WINDOW_MS).retryAfterSeconds).toBe(0)
+  })
+
+  // The pace the scraper settled at on 2026-12-24 to stay under a limit of 30 a minute.
+  it('stops a client that keeps to 15 pages a minute', () => {
+    const verdicts = Array.from({ length: 10 }, (_, minute) => spend('steady', 15, T0 + minute * 60_000))
+    expect(verdicts.at(-1)!.retryAfterSeconds).toBeGreaterThan(0)
   })
 
   it('bounds memory: past the cap the oldest client is dropped', () => {
