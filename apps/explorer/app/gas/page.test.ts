@@ -4,7 +4,7 @@ import type { GasTiers } from '@/lib/gas-tiers'
 
 // /gas: Slow / Standard / Fast are percentiles of what recent transactions paid (lib/gas-tiers), read from the
 // indexed blocks. The headline card still comes from the node. Nothing here touches a network or a database.
-const h = vi.hoisted(() => ({ tiers: vi.fn() }))
+const h = vi.hoisted(() => ({ tiers: vi.fn(), usd: vi.fn() }))
 vi.mock('@/lib/gas-percentiles', () => ({ fetchGasTiers: h.tiers, GAS_REVALIDATE_SECONDS: 45 }))
 vi.mock('@/lib/rpc', () => ({
   getWebProvider: async () => ({
@@ -12,6 +12,7 @@ vi.mock('@/lib/rpc', () => ({
     getBlock: async () => ({ baseFeePerGas: 0n }),
   }),
 }))
+vi.mock('@/lib/native-price', () => ({ fetchNativeUsd: h.usd, NATIVE_PRICE_BUDGET_MS: 11000 }))
 vi.mock('@/components/ads/AdReserve', () => ({ AdReserve: () => null }))   // async in production; an empty box here
 
 // The page reads its chain from the environment when '@/lib/chain' loads, so each render imports it fresh.
@@ -23,7 +24,7 @@ const html = async () => {
 const text = async () => (await html()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const BNB: GasTiers = { slow: '50000000', standard: '55000000', fast: '84158933', baseFee: null }
 
-beforeEach(() => { h.tiers.mockReset() })
+beforeEach(() => { h.tiers.mockReset(); h.usd.mockReset().mockResolvedValue(600) })
 afterEach(() => vi.unstubAllEnvs())
 
 describe('/gas tiers', () => {
@@ -70,6 +71,37 @@ describe('/gas tiers', () => {
   it('the headline card is still the node\'s reading', async () => {
     h.tiers.mockResolvedValue(BNB)
     expect(await text()).toMatch(/Current Gas Price 0\.05 Gwei/)
+  })
+})
+
+describe('/gas fee calculator', () => {
+  it('prices a 21,000-gas transfer at each tier, in BNB and USD', async () => {
+    h.tiers.mockResolvedValue(BNB)
+    const t = await text()
+    expect(t).toContain('Gas Fee Calculator')
+    expect(t).toMatch(/Slow 0\.00000105 BNB \$0\.00063/)
+    expect(t).toMatch(/Fast 0\.000001767 BNB \$0\.0011/)
+    expect(t).toContain('At $600.00 per BNB.')
+  })
+
+  it('with no price it shows the coin amount alone, never a made-up dollar figure', async () => {
+    h.tiers.mockResolvedValue(BNB)
+    h.usd.mockResolvedValue(null)
+    const t = await text()
+    expect(t).toMatch(/Slow 0\.00000105 BNB/)
+    expect(t).not.toContain('$')
+  })
+
+  it('with no tiers every fee is "—"', async () => {
+    h.tiers.mockResolvedValue(null)
+    expect(await text()).toMatch(/Gas Fee Calculator.*Slow — BNB — Standard — BNB — Fast — BNB —/)
+  })
+
+  it('on Ethereum the fee uses base fee + tip', async () => {
+    vi.stubEnv('CHAIN', 'eth')
+    h.tiers.mockResolvedValue({ slow: '1000000000', standard: '2000000000', fast: '5000000000', baseFee: '10000000000' })
+    h.usd.mockResolvedValue(3000)
+    expect(await text()).toMatch(/Standard 0\.000252 ETH \$0\.76/)
   })
 })
 

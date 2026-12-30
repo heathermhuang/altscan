@@ -33,18 +33,19 @@ export function gasTiersFrom(row: GasTierRow | undefined): GasTiers | null {
   return { slow, standard, fast, baseFee }
 }
 
-export type GasTile = { label: 'Slow' | 'Standard' | 'Fast'; gwei: string; basis: string }
+/** `wei` is the tier's whole price (base fee included) for the fee calculator; null when there is no data. */
+export type GasTile = { label: 'Slow' | 'Standard' | 'Fast'; gwei: string; basis: string; wei: string | null }
 
 const TIERS = [['Slow', '25th', 'slow'], ['Standard', '50th', 'standard'], ['Fast', '75th', 'fast']] as const
 
 /** The three tiles, in Gwei. With a base fee a tile is base + tip and says so; without data it is "—". */
 export function gasTiles(tiers: GasTiers | null): GasTile[] {
   return TIERS.map(([label, pct, key]) => {
-    if (!tiers) return { label, gwei: '—', basis: `${pct} percentile` }
+    if (!tiers) return { label, gwei: '—', basis: `${pct} percentile`, wei: null }
     const price = safeBigInt(tiers[key])
-    if (tiers.baseFee === null) return { label, gwei: formatGwei(price), basis: `${pct} percentile gas price` }
+    if (tiers.baseFee === null) return { label, gwei: formatGwei(price), basis: `${pct} percentile gas price`, wei: price.toString() }
     const base = safeBigInt(tiers.baseFee)
-    return { label, gwei: formatGwei(base + price), basis: `base ${formatGwei(base)} + tip ${formatGwei(price)}` }
+    return { label, gwei: formatGwei(base + price), basis: `base ${formatGwei(base)} + tip ${formatGwei(price)}`, wei: (base + price).toString() }
   })
 }
 
