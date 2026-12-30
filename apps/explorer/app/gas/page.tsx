@@ -10,14 +10,16 @@ import { fetchGasTiers, GAS_REVALIDATE_SECONDS } from '@/lib/gas-percentiles'
 import { createPageCache } from '@/lib/page-cache'
 import { queryGasTape } from '@/lib/gas-tape-query'
 import { buildGasView, readFeeRpc } from '@/lib/gas-view'
-import { GasPoller, LiveGasCard, LiveGasStrip, LiveGasTiers } from '@/components/gas/LiveGas'
+import { GasCalculator, GasPoller, LiveGasCard, LiveGasStrip, LiveGasTiers } from '@/components/gas/LiveGas'
+import { fetchNativeUsd, NATIVE_PRICE_BUDGET_MS } from '@/lib/native-price'
+import { withTimeout } from '@/lib/with-timeout'
 
 // A literal, as Next requires; revalidate-parity.test.ts pins it to GAS_REVALIDATE_SECONDS, the TTL of both caches below.
 export const revalidate = 45
 
 export const metadata: Metadata = {
   title: `Gas Tracker`,
-  description: `Live ${chainConfig.name} gas price tracker. Check current slow, standard, and fast gas fees in Gwei on ${chainConfig.brandDomain}.`,
+  description: `Live ${chainConfig.name} gas price tracker and fee calculator. Check current slow, standard, and fast gas fees in Gwei, and what a transfer or swap costs, on ${chainConfig.brandDomain}.`,
   alternates: { canonical: '/gas' },
 }
 
@@ -32,6 +34,8 @@ export default async function GasPage() {
   // The tiers come from the indexed blocks (cached), the headline card from the node: start both together.
   let tiersFailed = false
   const tiersRead = fetchGasTiers().catch((e) => { swallow('gas/tiers', e); tiersFailed = true; return null })
+  // The calculator's USD price; no source answering in time is null, and it shows the coin amount alone.
+  const usdRead = withTimeout(fetchNativeUsd(), NATIVE_PRICE_BUDGET_MS).catch(() => null)
   const fee = await readFeeRpc()   // RPC down: zeros, and the page still renders
   // Per-chain network floor. '0' means the chain enforces none.
   const MIN_GAS_PRICE = BigInt(chainConfig.minGasPriceWei)
@@ -82,6 +86,8 @@ export default async function GasPage() {
       />
 
       <LiveGasCard initial={view} floorGwei={floorGwei} />
+
+      <GasCalculator initial={view} currency={chainConfig.currency} usd={await usdRead} />
 
       <div className="rounded-xl border border-hair bg-card p-4">
         <p className="text-sm text-ink2">

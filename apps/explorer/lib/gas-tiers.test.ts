@@ -57,13 +57,15 @@ describe('gasTiles', () => {
     const tiles = gasTiles(gasTiersFrom(ethRow()))
     expect(tiles.map(t => t.gwei)).toEqual(['11', '12', '15'])
     expect(tiles.map(t => t.basis)).toEqual(['base 10 + tip 1', 'base 10 + tip 2', 'base 10 + tip 5'])
+    // The fee calculator multiplies by the whole price: base fee and tip together.
+    expect(tiles.map(t => t.wei)).toEqual(['11000000000', '12000000000', '15000000000'])
   })
 
   it('no data reads "—" on every tile, still named by its percentile', () => {
     expect(gasTiles(null)).toEqual([
-      { label: 'Slow', gwei: '—', basis: '25th percentile' },
-      { label: 'Standard', gwei: '—', basis: '50th percentile' },
-      { label: 'Fast', gwei: '—', basis: '75th percentile' },
+      { label: 'Slow', gwei: '—', basis: '25th percentile', wei: null },
+      { label: 'Standard', gwei: '—', basis: '50th percentile', wei: null },
+      { label: 'Fast', gwei: '—', basis: '75th percentile', wei: null },
     ])
   })
 
